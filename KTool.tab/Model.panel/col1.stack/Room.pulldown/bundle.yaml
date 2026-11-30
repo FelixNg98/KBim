@@ -1,0 +1,6 @@
+title: Room
+tooltip: Generate Floors, Ceilings, or Filled Regions from Room boundaries.
+layout:
+  - RoomToFloor
+  - RoomToCeiling
+  - RoomToFilledRegion
