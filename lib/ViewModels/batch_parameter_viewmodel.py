@@ -1,18 +1,32 @@
 # -*- coding: utf-8 -*-
 """MVVM-inspired ViewModel managing search, combined filters, detail state, and batch editing."""
 
-from models.parameter_item import (
-    SCOPE_INSTANCE,
-    SCOPE_TYPE,
-    SOURCE_BUILTIN,
-    SOURCE_PROJECT,
-    SOURCE_SHARED,
-    SOURCE_UNKNOWN,
-)
-from services.parameter_collector import ParameterCollectorService
-from services.parameter_editor import ParameterEditorService
-from services.revit_compat import to_text
-from services.selection_service import SelectionService, SelectionSnapshot
+try:
+    from Models.parameter_item import (
+        SCOPE_INSTANCE,
+        SCOPE_TYPE,
+        SOURCE_BUILTIN,
+        SOURCE_PROJECT,
+        SOURCE_SHARED,
+        SOURCE_UNKNOWN,
+    )
+    from Service.parameter_collector import ParameterCollectorService
+    from Service.parameter_editor import ParameterEditorService
+    from Service.revit_compat import to_text
+    from Service.selection_service import SelectionService, SelectionSnapshot
+except ImportError:
+    from lib.Models.parameter_item import (
+        SCOPE_INSTANCE,
+        SCOPE_TYPE,
+        SOURCE_BUILTIN,
+        SOURCE_PROJECT,
+        SOURCE_SHARED,
+        SOURCE_UNKNOWN,
+    )
+    from lib.Service.parameter_collector import ParameterCollectorService
+    from lib.Service.parameter_editor import ParameterEditorService
+    from lib.Service.revit_compat import to_text
+    from lib.Service.selection_service import SelectionService, SelectionSnapshot
 
 
 FILTER_ALL = u"All"
@@ -58,26 +72,22 @@ class BatchParameterViewModel(object):
         self.collector_service = ParameterCollectorService(doc, db_module=db_module)
         self.editor_service = ParameterEditorService(doc, db_module=db_module)
 
-        # Selection & Parameter collections
         self.selection_snapshot = SelectionSnapshot()
         self.all_parameters = []
         self.filtered_parameters = []
         self.selected_parameter = None
 
-        # Active Search & Filter states
         self.search_text = u""
         self.scope_filter = FILTER_ALL
         self.storage_filter = FILTER_ALL
         self.source_filter = FILTER_ALL
         self.readonly_filter = FILTER_ALL
 
-        # Editing & Preview state
         self.last_validation = None
         self.current_preview = None
         self.feedback_text = u""
-        self.feedback_kind = u"info"  # 'info' | 'valid' | 'error' | 'preview'
+        self.feedback_kind = u"info"
 
-        # Footer operation summary counters
         self.status_message = u"Ready."
         self.successful_modifications = 0
         self.skipped_parameters = 0
@@ -92,9 +102,6 @@ class BatchParameterViewModel(object):
             self.collector_service = ParameterCollectorService(doc, db_module=self.db)
             self.editor_service = ParameterEditorService(doc, db_module=self.db)
 
-    # ------------------------------------------------------------------
-    # Selection & Collection
-    # ------------------------------------------------------------------
     def refresh_selection(self):
         """Reload the active Revit selection and collect all Instance and Type Parameters."""
         previous_key = (
@@ -128,9 +135,6 @@ class BatchParameterViewModel(object):
             self.selection_snapshot.UniqueTypeCount,
         )
 
-    # ------------------------------------------------------------------
-    # Dynamic Search & Combined Filtering
-    # ------------------------------------------------------------------
     def update_filters(
         self,
         search_text=None,
@@ -201,9 +205,6 @@ class BatchParameterViewModel(object):
         elif self.selected_parameter not in matched:
             self.select_parameter(matched[0] if matched else None)
 
-    # ------------------------------------------------------------------
-    # Parameter Detail & Input Hints
-    # ------------------------------------------------------------------
     def select_parameter(self, param_item):
         """Set the active ParameterItem for the Detail and Editing panels."""
         changed = param_item is not self.selected_parameter
@@ -254,9 +255,6 @@ class BatchParameterViewModel(object):
             return u""
         return self.editor_service.build_type_warning_message(self.selected_parameter)
 
-    # ------------------------------------------------------------------
-    # Validation, Preview, and Execution Actions
-    # ------------------------------------------------------------------
     def validate_value(self, raw_input):
         """Validate user input for the currently selected ParameterItem."""
         self.current_preview = None
@@ -312,7 +310,7 @@ class BatchParameterViewModel(object):
             self.feedback_text = validation.error_message
             self.status_message = u"Edit blocked: invalid value."
             return validation, None
-        return validation, preview
+        return validation, None if preview is None else preview
 
     def execute_apply(self, raw_input):
         """Execute the batch parameter edit inside a Revit Transaction and update counters."""

@@ -1,29 +1,48 @@
 # -*- coding: utf-8 -*-
 """Service for classifying Revit Parameters by Scope (Instance/Type) and Source."""
 
-from models.parameter_item import (
-    SCOPE_INSTANCE,
-    SCOPE_TYPE,
-    SOURCE_BUILTIN,
-    SOURCE_PROJECT,
-    SOURCE_SHARED,
-    SOURCE_UNKNOWN,
-)
-from services.revit_compat import (
-    get_db,
-    get_id_value,
-    get_parameter_spec_type_id,
-    get_spec_label,
-    get_storage_type_name,
-    get_unit_label,
-    get_unit_type_id_for_param,
-    is_yes_no_parameter,
-    to_text,
-)
+try:
+    from Models.parameter_item import (
+        SCOPE_INSTANCE,
+        SCOPE_TYPE,
+        SOURCE_BUILTIN,
+        SOURCE_PROJECT,
+        SOURCE_SHARED,
+        SOURCE_UNKNOWN,
+    )
+    from Service.revit_compat import (
+        get_db,
+        get_id_value,
+        get_parameter_spec_type_id,
+        get_spec_label,
+        get_storage_type_name,
+        get_unit_label,
+        get_unit_type_id_for_param,
+        is_yes_no_parameter,
+        to_text,
+    )
+except ImportError:
+    from lib.Models.parameter_item import (
+        SCOPE_INSTANCE,
+        SCOPE_TYPE,
+        SOURCE_BUILTIN,
+        SOURCE_PROJECT,
+        SOURCE_SHARED,
+        SOURCE_UNKNOWN,
+    )
+    from lib.Service.revit_compat import (
+        get_db,
+        get_id_value,
+        get_parameter_spec_type_id,
+        get_spec_label,
+        get_storage_type_name,
+        get_unit_label,
+        get_unit_type_id_for_param,
+        is_yes_no_parameter,
+        to_text,
+    )
 
 
-# Built-in ElementId parameters that control Element Type, Family, Category, or Design Option
-# and must not be mutated via raw ElementId parameter assignment in a batch parameter editor.
 UNSAFE_SYSTEM_ELEMENTID_BUILTINS = set([
     u"ELEM_FAMILY_AND_TYPE_PARAM",
     u"ELEM_FAMILY_PARAM",
@@ -112,7 +131,6 @@ class ParameterClassifier(object):
                 if defn_id_val != -1:
                     self._project_param_ids.add(defn_id_val)
 
-                # Record (scope, name) only when Definition.Id is unavailable
                 defn_name = to_text(getattr(defn, "Name", u""))
                 if defn_name and defn_id_val == -1:
                     scope_tag = self._resolve_binding_scope(binding)
@@ -122,7 +140,6 @@ class ParameterClassifier(object):
             pass
 
     def _resolve_binding_scope(self, binding):
-        """Determine whether a Revit ElementBinding is InstanceBinding or TypeBinding."""
         if binding is None:
             return None
         if self.db is not None:
@@ -141,8 +158,6 @@ class ParameterClassifier(object):
         return None
 
     def _is_valid_builtin_parameter(self, param, defn):
-        """Check InternalDefinition.BuiltInParameter and ParameterUtils.IsBuiltInParameter."""
-        # 1. Check ParameterUtils.IsBuiltInParameter(ElementId) (Revit 2022+)
         param_id = getattr(param, "Id", None)
         if (
             param_id is not None
@@ -160,7 +175,6 @@ class ParameterClassifier(object):
             except Exception:
                 pass
 
-        # 2. Check InternalDefinition.BuiltInParameter != BuiltInParameter.INVALID
         if defn is not None and hasattr(defn, "BuiltInParameter"):
             try:
                 bip = defn.BuiltInParameter
@@ -182,11 +196,7 @@ class ParameterClassifier(object):
         return False, u""
 
     def classify(self, param, scope):
-        """Classify a Revit Parameter into Scope, Source, StorageType, DataType, and ReadOnly rules.
-
-        Returns None only if param is None. Parameters with missing/unsupported definitions
-        are classified safely with source=SOURCE_UNKNOWN rather than guessed.
-        """
+        """Classify a Revit Parameter into Scope, Source, StorageType, DataType, and ReadOnly rules."""
         if param is None:
             return None
 
@@ -224,7 +234,6 @@ class ParameterClassifier(object):
             source_note = u"Parameter has no accessible Definition."
             identity_key = (normalized_scope, SOURCE_UNKNOWN, param_id_val, storage_name)
         else:
-            # 1. Shared Parameter: Parameter.IsShared + Parameter.GUID
             is_shared = False
             try:
                 is_shared = bool(param.IsShared)
@@ -245,7 +254,6 @@ class ParameterClassifier(object):
                     storage_name,
                 )
             else:
-                # 2. Built-in Parameter: InternalDefinition.BuiltInParameter / ParameterUtils
                 is_builtin, bip_name = self._is_valid_builtin_parameter(param, defn)
                 if is_builtin:
                     source = SOURCE_BUILTIN
@@ -257,7 +265,6 @@ class ParameterClassifier(object):
                         storage_name,
                     )
                 else:
-                    # 3. Project Parameter: Verified against Document.ParameterBindings
                     is_project_bound = False
                     if param_id_val != -1 and param_id_val in self._project_param_ids:
                         is_project_bound = True
@@ -276,7 +283,6 @@ class ParameterClassifier(object):
                             storage_name,
                         )
                     else:
-                        # 4. Unknown (e.g., unbound local Family parameter or custom internal param)
                         source = SOURCE_UNKNOWN
                         if param_id_val > 0:
                             source_note = (
@@ -293,7 +299,6 @@ class ParameterClassifier(object):
                             storage_name,
                         )
 
-        # Tool-level Read-only safeguards for unsupported StorageTypes or unsafe system ElementIds
         tool_ro = False
         tool_ro_reason = u""
         if storage_name == u"None":

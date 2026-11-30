@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-"""Data models package for Batch Parameter Editor."""
+"""Data models layer for KTool."""
 
-from models.element_item import ElementItem, TypeGroupInfo
-from models.parameter_item import (
+from .element_item import ElementItem, TypeGroupInfo
+from .parameter_item import (
     MULTIPLE_VALUES_TEXT,
     SCOPE_INSTANCE,
     SCOPE_TYPE,
@@ -13,7 +13,7 @@ from models.parameter_item import (
     ParameterItem,
     ParameterTargetBinding,
 )
-from models.edit_result import (
+from .edit_result import (
     EditPreview,
     EditPreviewItem,
     EditResult,

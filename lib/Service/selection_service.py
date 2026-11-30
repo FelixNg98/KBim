@@ -1,15 +1,26 @@
 # -*- coding: utf-8 -*-
 """Service for retrieving active Revit selection and grouping shared ElementTypes."""
 
-from models.element_item import ElementItem, TypeGroupInfo
-from services.revit_compat import (
-    get_category_name,
-    get_db,
-    get_element_name,
-    get_family_name,
-    get_id_value,
-    is_invalid_element_id,
-)
+try:
+    from Models.element_item import ElementItem, TypeGroupInfo
+    from Service.revit_compat import (
+        get_category_name,
+        get_db,
+        get_element_name,
+        get_family_name,
+        get_id_value,
+        is_invalid_element_id,
+    )
+except ImportError:
+    from lib.Models.element_item import ElementItem, TypeGroupInfo
+    from lib.Service.revit_compat import (
+        get_category_name,
+        get_db,
+        get_element_name,
+        get_family_name,
+        get_id_value,
+        is_invalid_element_id,
+    )
 
 
 class SelectionSnapshot(object):
@@ -121,7 +132,6 @@ class SelectionService(object):
             family_name = u""
 
             if is_type_elem:
-                # Selected element is directly an ElementType (e.g. from Project Browser)
                 type_id = elem.Id
                 type_id_val = eid_val
                 type_group = type_groups_by_id.get(type_id_val)
@@ -142,7 +152,6 @@ class SelectionService(object):
                     type_name = type_group.type_name
                     family_name = type_group.family_name
             else:
-                # Standard Element instance: resolve ElementType once per unique GetTypeId()
                 try:
                     type_id = elem.GetTypeId()
                 except Exception:

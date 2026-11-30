@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Data models representing selected Revit Elements and grouped ElementTypes."""
 
-from services.revit_compat import to_text
+try:
+    from Service.revit_compat import to_text
+except ImportError:
+    from lib.Service.revit_compat import to_text
 
 
 class TypeGroupInfo(object):

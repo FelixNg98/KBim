@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Revit IExternalEventHandler bridge for thread-safe modeless selection & Transaction execution."""
 
-from services.revit_compat import to_text
+try:
+    from Service.revit_compat import to_text
+except ImportError:
+    from lib.Service.revit_compat import to_text
 
 try:
     from Autodesk.Revit.UI import ExternalEvent, IExternalEventHandler

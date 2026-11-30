@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Data model for an aggregated Revit Parameter (Instance or Type scope)."""
 
-from services.revit_compat import to_text
+try:
+    from Service.revit_compat import to_text
+except ImportError:
+    from lib.Service.revit_compat import to_text
 
 
 SCOPE_INSTANCE = u"Instance"
@@ -66,7 +69,6 @@ class ParameterItem(object):
         self.tool_read_only_reason = to_text(tool_read_only_reason)
         self.source_note = to_text(source_note)
 
-        # Populated during parameter collection
         self.associated_elements = []
         self._associated_element_ids = set()
         self.associated_type_groups = []
@@ -80,9 +82,6 @@ class ParameterItem(object):
         self._distinct_display_values = []
         self._has_any_binding = False
 
-    # ------------------------------------------------------------------
-    # Aggregation Methods
-    # ------------------------------------------------------------------
     def add_instance_binding(self, element_item, parameter, raw_key, display_value):
         """Record an Instance parameter occurrence on a selected ElementItem."""
         if element_item is not None and element_item.id_value not in self._associated_element_ids:
@@ -154,9 +153,6 @@ class ParameterItem(object):
                 if binding.display_value not in self._distinct_display_values:
                     self._distinct_display_values.append(binding.display_value)
 
-    # ------------------------------------------------------------------
-    # WPF DataGrid & Detail Panel Properties
-    # ------------------------------------------------------------------
     @property
     def ParameterName(self):
         return self.name
@@ -245,7 +241,6 @@ class ParameterItem(object):
 
     @property
     def DistinctValuesPreview(self):
-        """Summary of distinct values when HasMultipleValues is True."""
         if not self._distinct_display_values:
             return u"<Empty>"
         if len(self._distinct_display_values) == 1:
@@ -276,9 +271,6 @@ class ParameterItem(object):
             return u"{} ({})".format(self.parameter_type_label, self.unit_label)
         return self.parameter_type_label
 
-    # ------------------------------------------------------------------
-    # Visual State Flags for XAML DataTriggers
-    # ------------------------------------------------------------------
     @property
     def IsInstanceScope(self):
         return self.scope == SCOPE_INSTANCE

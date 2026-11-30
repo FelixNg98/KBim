@@ -1,7 +1,10 @@
 # -*- coding: utf-8 -*-
 """Data models for validation results, pre-transaction edit previews, and execution summaries."""
 
-from services.revit_compat import to_text
+try:
+    from Service.revit_compat import to_text
+except ImportError:
+    from lib.Service.revit_compat import to_text
 
 
 class ValidationResult(object):

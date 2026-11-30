@@ -1,22 +1,38 @@
 # -*- coding: utf-8 -*-
-"""WPF Window binding BatchParameterEditor.xaml to BatchParameterViewModel."""
+"""WPF Window binding batch_parameter_editor.xaml to BatchParameterViewModel."""
 
 import os
 import System
 from System.Collections.ObjectModel import ObservableCollection
-from System.Windows import MessageBox, MessageBoxButton, MessageBoxImage, MessageBoxResult, Visibility
+from System.Windows import (
+    MessageBox,
+    MessageBoxButton,
+    MessageBoxImage,
+    MessageBoxResult,
+    Visibility,
+)
 from System.Windows.Input import Key
 from System.Windows.Interop import WindowInteropHelper
 from System.Windows.Media import BrushConverter
 
 from pyrevit import forms
-from services.revit_compat import to_text
-from viewmodels.main_viewmodel import (
-    READONLY_FILTER_OPTIONS,
-    SCOPE_FILTER_OPTIONS,
-    SOURCE_FILTER_OPTIONS,
-    STORAGE_FILTER_OPTIONS,
-)
+
+try:
+    from Service.revit_compat import to_text
+    from ViewModels.batch_parameter_viewmodel import (
+        READONLY_FILTER_OPTIONS,
+        SCOPE_FILTER_OPTIONS,
+        SOURCE_FILTER_OPTIONS,
+        STORAGE_FILTER_OPTIONS,
+    )
+except ImportError:
+    from lib.Service.revit_compat import to_text
+    from lib.ViewModels.batch_parameter_viewmodel import (
+        READONLY_FILTER_OPTIONS,
+        SCOPE_FILTER_OPTIONS,
+        SOURCE_FILTER_OPTIONS,
+        STORAGE_FILTER_OPTIONS,
+    )
 
 
 _BRUSH_CONVERTER = BrushConverter()
@@ -33,7 +49,7 @@ class BatchParameterEditorWindow(forms.WPFWindow):
     def __init__(self, viewmodel, ext_handler=None, ext_event=None):
         xaml_path = os.path.join(
             os.path.dirname(os.path.abspath(__file__)),
-            "BatchParameterEditor.xaml",
+            "batch_parameter_editor.xaml",
         )
         forms.WPFWindow.__init__(self, xaml_path)
 
@@ -43,24 +59,18 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         self._suppress_filter_events = False
         self._grid_collection = ObservableCollection[object]()
 
-        # Clear pyRevit's injected icon if invalid so native window chrome stays crisp
         try:
             self.Icon = None
         except Exception:
             pass
 
-        # Bind DataGrid collection and initialize filter dropdowns
         self.ParameterGrid.ItemsSource = self._grid_collection
         self._init_filter_controls()
         self._wire_events()
 
-        # Perform initial load (we are in valid command context during __init__)
         self.vm.refresh_selection()
         self._sync_all_ui()
 
-    # ------------------------------------------------------------------
-    # Initialization & Event Wiring
-    # ------------------------------------------------------------------
     def _init_filter_controls(self):
         self._suppress_filter_events = True
         try:
@@ -97,9 +107,6 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         self.CancelEditButton.Click += self._on_cancel_edit_clicked
         self.CloseWindowButton.Click += self._on_close_clicked
 
-    # ------------------------------------------------------------------
-    # Window Lifecycle Helpers
-    # ------------------------------------------------------------------
     def is_open(self):
         try:
             return bool(self.IsLoaded and self.IsVisible)
@@ -136,9 +143,6 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         else:
             callback()
 
-    # ------------------------------------------------------------------
-    # UI Synchronization
-    # ------------------------------------------------------------------
     def _sync_all_ui(self):
         self._sync_header()
         self._sync_grid()
@@ -214,7 +218,6 @@ class BatchParameterEditorWindow(forms.WPFWindow):
             self._sync_feedback_box()
             return
 
-        # Populate Detail Panel
         self.DetailParamNameText.Text = param.ParameterName
         self.DetailScopeText.Text = u"{} Parameter".format(param.Scope)
         if param.source_note:
@@ -259,14 +262,12 @@ class BatchParameterEditorWindow(forms.WPFWindow):
             )
             self.DetailCurrentValueText.Foreground = _brush("#0F172A")
 
-        # Type Parameter Conflict Warning Banner
         if param.IsTypeScope:
             self.TypeWarningText.Text = self.vm.get_type_warning_text()
             self.TypeWarningBanner.Visibility = Visibility.Visible
         else:
             self.TypeWarningBanner.Visibility = Visibility.Collapsed
 
-        # Populate Editing Panel controls & Read-only safeguards
         self.EditHintText.Text = self.vm.get_input_hint(param)
         editable = param.IsEditable
         self.NewValueTextBox.IsEnabled = editable
@@ -318,9 +319,6 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         self.SkippedCountText.Text = u"Skipped: {}".format(self.vm.skipped_parameters)
         self.FailedCountText.Text = u"Failed: {}".format(self.vm.failed_modifications)
 
-    # ------------------------------------------------------------------
-    # Event Handlers
-    # ------------------------------------------------------------------
     def _on_refresh_clicked(self, sender, args):
         def _do_refresh():
             self.vm.refresh_selection()
@@ -412,7 +410,6 @@ class BatchParameterEditorWindow(forms.WPFWindow):
                 )
                 return
 
-            # Show preview summary immediately before confirmation dialog
             self.vm.feedback_kind = u"preview"
             self.vm.feedback_text = preview.format_summary_text()
             self._sync_feedback_box()

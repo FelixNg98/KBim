@@ -4,22 +4,40 @@
 import math
 import re
 
-from models.edit_result import (
-    EditPreview,
-    EditPreviewItem,
-    EditResult,
-    ValidationResult,
-)
-from services.parameter_collector import extract_parameter_value
-from services.revit_compat import (
-    create_element_id,
-    get_category_name,
-    get_db,
-    get_element_name,
-    get_unit_label,
-    is_measurable_spec,
-    to_text,
-)
+try:
+    from Models.edit_result import (
+        EditPreview,
+        EditPreviewItem,
+        EditResult,
+        ValidationResult,
+    )
+    from Service.parameter_collector import extract_parameter_value
+    from Service.revit_compat import (
+        create_element_id,
+        get_category_name,
+        get_db,
+        get_element_name,
+        get_unit_label,
+        is_measurable_spec,
+        to_text,
+    )
+except ImportError:
+    from lib.Models.edit_result import (
+        EditPreview,
+        EditPreviewItem,
+        EditResult,
+        ValidationResult,
+    )
+    from lib.Service.parameter_collector import extract_parameter_value
+    from lib.Service.revit_compat import (
+        create_element_id,
+        get_category_name,
+        get_db,
+        get_element_name,
+        get_unit_label,
+        is_measurable_spec,
+        to_text,
+    )
 
 
 _INT_PATTERN = re.compile(r"^[+-]?\d+$")
@@ -36,7 +54,6 @@ def _try_parse_revit_unit(units, spec_id, text, db):
     if not hasattr(db, "UnitFormatUtils") or not hasattr(db.UnitFormatUtils, "TryParse"):
         return False, 0.0
 
-    # Attempt 1: 3-argument IronPython tuple-out style: (bool, parsed_double)
     try:
         res = db.UnitFormatUtils.TryParse(units, spec_id, text)
         if isinstance(res, tuple) and len(res) == 2:
@@ -46,7 +63,6 @@ def _try_parse_revit_unit(units, spec_id, text, db):
     except Exception:
         return False, 0.0
 
-    # Attempt 2: 4-argument pythonnet / clr out-parameter style
     try:
         res = db.UnitFormatUtils.TryParse(units, spec_id, text, 0.0)
         if isinstance(res, tuple) and len(res) == 2:
@@ -54,7 +70,6 @@ def _try_parse_revit_unit(units, spec_id, text, db):
     except Exception:
         pass
 
-    # Attempt 3: clr.Reference[System.Double] for strict .NET out binding
     try:
         import clr
         import System
@@ -74,11 +89,7 @@ class ParameterValidator(object):
         self.db = get_db(db_module)
 
     def validate(self, parameter_item, raw_input):
-        """Validate raw_input for parameter_item before any Transaction is started.
-
-        Returns:
-            ValidationResult
-        """
+        """Validate raw_input for parameter_item before any Transaction is started."""
         if parameter_item is None:
             return ValidationResult(
                 is_valid=False,
@@ -214,7 +225,6 @@ class ParameterValidator(object):
             except Exception:
                 units = None
 
-            # 1. If plain number (including comma-decimal normalization), convert from project display unit
             normalized_num_str = stripped
             if "," in normalized_num_str and "." not in normalized_num_str:
                 normalized_num_str = normalized_num_str.replace(",", ".")
@@ -243,7 +253,6 @@ class ParameterValidator(object):
                 except Exception:
                     parsed_ok = False
 
-            # 2. Otherwise (e.g. explicit unit string like '2700 mm', '2.7 m', "9'-6\""), use UnitFormatUtils.TryParse
             if not parsed_ok and units is not None:
                 ok, parsed_dbl = _try_parse_revit_unit(units, spec_id, stripped, self.db)
                 if ok and not (math.isnan(parsed_dbl) or math.isinf(parsed_dbl)):
@@ -286,8 +295,11 @@ class ParameterValidator(object):
                 ),
             )
 
-        # Non-measurable / unitless Double parameter
-        normalized = stripped.replace(",", ".") if ("," in stripped and "." not in stripped) else stripped
+        normalized = (
+            stripped.replace(",", ".")
+            if ("," in stripped and "." not in stripped)
+            else stripped
+        )
         if not _PLAIN_FLOAT_PATTERN.match(normalized):
             return ValidationResult(
                 is_valid=False,
@@ -445,11 +457,7 @@ class ParameterEditorService(object):
         return self.validator.validate(parameter_item, raw_input)
 
     def create_preview(self, parameter_item, raw_input):
-        """Validate input and construct an EditPreview describing every planned target write.
-
-        Returns:
-            tuple: (ValidationResult, EditPreview or None)
-        """
+        """Validate input and construct an EditPreview describing every planned target write."""
         validation = self.validator.validate(parameter_item, raw_input)
         if not validation.is_valid:
             return validation, None
@@ -519,10 +527,7 @@ class ParameterEditorService(object):
         return validation, preview
 
     def apply_edit(self, parameter_item, raw_input):
-        """Validate and apply batch parameter edits inside a single Revit Transaction.
-
-        For Type Parameters, writes are executed strictly once per unique ElementType.
-        """
+        """Validate and apply batch parameter edits inside a single Revit Transaction."""
         if parameter_item is None:
             return EditResult(
                 parameter_name=u"",
@@ -582,7 +587,6 @@ class ParameterEditorService(object):
                 owner = binding.owner
 
                 if parameter_item.IsTypeScope:
-                    # Deduplicate writes: never modify the same ElementType more than once
                     if owner.type_id_value in written_type_ids:
                         continue
                     written_type_ids.add(owner.type_id_value)
@@ -643,7 +647,6 @@ class ParameterEditorService(object):
                 records=records,
             )
 
-        # Refresh parameter values in-memory so UI reflects updated Revit values immediately
         if modified_count > 0:
             parameter_item.refresh_cached_values(
                 lambda p: extract_parameter_value(self.doc, p, self.db)

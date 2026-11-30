@@ -1,31 +1,46 @@
 # -*- coding: utf-8 -*-
 """Service for collecting and aggregating Instance and Type Parameters across selected Elements."""
 
-from models.parameter_item import (
-    SCOPE_INSTANCE,
-    SCOPE_TYPE,
-    ParameterItem,
-)
-from services.parameter_classifier import ParameterClassifier
-from services.revit_compat import (
-    get_db,
-    get_element_name,
-    get_id_value,
-    get_parameter_spec_type_id,
-    get_storage_type_name,
-    is_invalid_element_id,
-    is_measurable_spec,
-    is_yes_no_parameter,
-    to_text,
-)
+try:
+    from Models.parameter_item import (
+        SCOPE_INSTANCE,
+        SCOPE_TYPE,
+        ParameterItem,
+    )
+    from Service.parameter_classifier import ParameterClassifier
+    from Service.revit_compat import (
+        get_db,
+        get_element_name,
+        get_id_value,
+        get_parameter_spec_type_id,
+        get_storage_type_name,
+        is_invalid_element_id,
+        is_measurable_spec,
+        is_yes_no_parameter,
+        to_text,
+    )
+except ImportError:
+    from lib.Models.parameter_item import (
+        SCOPE_INSTANCE,
+        SCOPE_TYPE,
+        ParameterItem,
+    )
+    from lib.Service.parameter_classifier import ParameterClassifier
+    from lib.Service.revit_compat import (
+        get_db,
+        get_element_name,
+        get_id_value,
+        get_parameter_spec_type_id,
+        get_storage_type_name,
+        is_invalid_element_id,
+        is_measurable_spec,
+        is_yes_no_parameter,
+        to_text,
+    )
 
 
 def extract_parameter_value(doc, param, db_module=None):
-    """Read a normalized comparison key and human-readable display string from a Parameter.
-
-    Returns:
-        tuple: (raw_comparison_key, display_string)
-    """
+    """Read a normalized comparison key and human-readable display string from a Parameter."""
     db = get_db(db_module)
     if param is None:
         return ("none", None), u""
@@ -67,8 +82,6 @@ def extract_parameter_value(doc, param, db_module=None):
         except Exception:
             return ("unset", None), u""
 
-        # Round to 1e-9 internal units (~0.0000003 mm) so floating-point precision noise
-        # does not produce false 'Multiple Values' results.
         normalized_dbl = round(dbl_val, 9)
         if normalized_dbl == 0.0:
             normalized_dbl = 0.0
@@ -128,7 +141,6 @@ def extract_parameter_value(doc, param, db_module=None):
             return ("eid", eid_val), u"{} [ID: {}]".format(val_str, eid_val)
         return ("eid", eid_val), u"ID {}".format(eid_val)
 
-    # StorageType.None or unrecognized
     try:
         fallback = to_text(param.AsValueString() or u"")
     except Exception:
@@ -145,18 +157,13 @@ class ParameterCollectorService(object):
         self.classifier = ParameterClassifier(doc, self.db)
 
     def collect_parameters(self, selection_snapshot):
-        """Collect and aggregate all Instance and Type Parameters from a SelectionSnapshot.
-
-        Type Parameters are collected once per unique TypeGroupInfo, avoiding duplicate
-        ElementType lookups or redundant Parameter iterations when multiple instances share a Type.
-        """
+        """Collect and aggregate all Instance and Type Parameters from a SelectionSnapshot."""
         if selection_snapshot is None or selection_snapshot.IsEmpty:
             return []
 
         self.classifier.refresh_project_bindings()
         items_by_key = {}
 
-        # 1. Collect Instance Parameters from non-type selected Elements
         for elem_item in selection_snapshot.element_items:
             if elem_item.is_element_type:
                 continue
@@ -184,7 +191,6 @@ class ParameterCollectorService(object):
                 raw_key, disp_val = extract_parameter_value(self.doc, param, self.db)
                 param_item.add_instance_binding(elem_item, param, raw_key, disp_val)
 
-        # 2. Collect Type Parameters once per unique ElementType group
         for type_group in selection_snapshot.type_groups:
             elem_type = type_group.element_type
             if elem_type is None:

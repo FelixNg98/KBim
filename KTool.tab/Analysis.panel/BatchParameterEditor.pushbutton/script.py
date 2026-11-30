@@ -15,38 +15,43 @@ import sys
 import traceback
 
 
-THIS_DIR = os.path.dirname(os.path.abspath(__file__))
-
-
-def _configure_paths():
-    """Ensure pushbutton root and KTool/lib are available on sys.path."""
-    if THIS_DIR not in sys.path:
-        sys.path.insert(0, THIS_DIR)
-
-    curr = THIS_DIR
+def _ensure_lib_path():
+    """Walk up from pushbutton directory and add root KTool/lib to sys.path."""
+    curr = os.path.dirname(os.path.abspath(__file__))
     while curr and os.path.dirname(curr) != curr:
-        lib_dir = os.path.join(curr, "lib")
-        if os.path.isdir(lib_dir):
-            if lib_dir not in sys.path:
-                sys.path.insert(1, lib_dir)
+        lib_candidate = os.path.join(curr, "lib")
+        if os.path.isdir(lib_candidate):
+            for p in (lib_candidate, curr):
+                if p not in sys.path:
+                    sys.path.insert(0, p)
             break
         curr = os.path.dirname(curr)
 
 
-def _purge_local_modules():
-    """Clear cached pushbutton modules when re-opening after window close."""
-    prefixes = ("models", "services", "viewmodels", "ui")
+def _purge_bpe_modules():
+    """Clear cached Batch Parameter Editor modules in lib/ when reopening window."""
+    exact_or_prefixes = (
+        "Models",
+        "ViewModels",
+        "Service.revit_compat",
+        "Service.selection_service",
+        "Service.parameter_classifier",
+        "Service.parameter_collector",
+        "Service.parameter_editor",
+        "UI.BatchParameterEditorWindow",
+        "UI.RevitExternalEventHandler",
+    )
     stale = [
         mod_name
         for mod_name in list(sys.modules.keys())
-        if mod_name in prefixes
-        or any(mod_name.startswith(p + ".") for p in prefixes)
+        if mod_name in exact_or_prefixes
+        or any(mod_name.startswith(p + ".") for p in exact_or_prefixes)
     ]
     for mod_name in stale:
         sys.modules.pop(mod_name, None)
 
 
-_configure_paths()
+_ensure_lib_path()
 
 import clr  # noqa: E402
 
@@ -68,7 +73,7 @@ except NameError:
 
 
 def main():
-    """Bootstrap ViewModel, ExternalEvent bridge, and WPF Window."""
+    """Bootstrap ViewModel, ExternalEvent bridge, and WPF Window from KTool/lib."""
     existing_win = _BPE_SESSION.get("window")
     if existing_win is not None:
         try:
@@ -91,11 +96,11 @@ def main():
         )
         return
 
-    _purge_local_modules()
+    _purge_bpe_modules()
 
-    from viewmodels.main_viewmodel import BatchParameterViewModel
-    from ui.main_window import BatchParameterEditorWindow
-    from ui.revit_event_handler import create_external_event_bridge
+    from ViewModels.batch_parameter_viewmodel import BatchParameterViewModel
+    from UI.BatchParameterEditorWindow import BatchParameterEditorWindow
+    from UI.RevitExternalEventHandler import create_external_event_bridge
 
     viewmodel = BatchParameterViewModel(doc=doc, uidoc=uidoc, db_module=DB)
     handler, ext_event = create_external_event_bridge()

@@ -236,7 +236,6 @@ def is_yes_no_parameter(definition, db_module=None):
         except Exception:
             pass
 
-    # Legacy fallback for older Revit APIs
     if hasattr(definition, "ParameterType"):
         try:
             pt_str = to_text(definition.ParameterType).lower()
@@ -261,7 +260,6 @@ def get_spec_label(spec_type_id, definition=None, db_module=None):
         try:
             type_id_str = to_text(getattr(spec_type_id, "TypeId", u""))
             if type_id_str:
-                # Extract clean readable tail from e.g. 'autodesk.spec.aec:length-2.0.0'
                 core = type_id_str.split(":")[-1].split("-")[0]
                 parts = [p.capitalize() for p in core.replace(".", " ").split() if p]
                 if parts:

@@ -1,15 +1,17 @@
 # -*- coding: utf-8 -*-
-"""Stage 1 & Stage 2 unit tests: Selection, Type Deduplication, Classification, and Collection."""
+"""Stage 1 & Stage 2 unit tests against KTool/lib (Models & Service)."""
 
 import os
 import sys
 import unittest
 
-PUSHBUTTON_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if PUSHBUTTON_DIR not in sys.path:
-    sys.path.insert(0, PUSHBUTTON_DIR)
+REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+LIB_DIR = os.path.join(REPO_ROOT, "lib")
+for p in (LIB_DIR, REPO_ROOT):
+    if p not in sys.path:
+        sys.path.insert(0, p)
 
-from models.parameter_item import (
+from Models.parameter_item import (
     MULTIPLE_VALUES_TEXT,
     SCOPE_INSTANCE,
     SCOPE_TYPE,
@@ -18,8 +20,8 @@ from models.parameter_item import (
     SOURCE_SHARED,
     SOURCE_UNKNOWN,
 )
-from services.parameter_collector import ParameterCollectorService
-from services.selection_service import SelectionService
+from Service.parameter_collector import ParameterCollectorService
+from Service.selection_service import SelectionService
 from tests.mock_revit_api import (
     MockBuiltInParameter,
     MockDB,
@@ -43,23 +45,20 @@ SHARED_GUID_FIRE = "aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee"
 
 
 class TestStage1AndStage2Core(unittest.TestCase):
-    """Verifies Stage 1 Core Logic and Stage 2 Data Models before building UI."""
+    """Verifies Stage 1 Core Logic and Stage 2 Data Models in KTool/lib."""
 
     def setUp(self):
         self.doc = MockDocument()
 
-        # Register Project Parameter bindings in doc.ParameterBindings
         self.proj_inst_def = MockDefinition("Construction Zone", param_id=5001)
         self.proj_type_def = MockDefinition("Cost Code", param_id=5002)
         self.doc.ParameterBindings.add(self.proj_inst_def, MockInstanceBinding())
         self.doc.ParameterBindings.add(self.proj_type_def, MockTypeBinding())
 
-        # Register a Material element for ElementId testing
         self.concrete_mat = self.doc.register(
             MockElement(9001, "Concrete C30/37", "Materials")
         )
 
-        # Register WallType 200mm shared by 3 Wall instances
         self.wall_type_200 = self.doc.register(
             MockElementType(
                 elem_id=2001,
@@ -108,7 +107,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
             )
         )
 
-        # Create 3 Wall instances sharing WallType 2001 with mixed & identical values
         self.walls = []
         heights_mm = [3000.0, 3000.0, 3500.0]
         comments = ["Zone A", "Zone A", "Zone A"]
@@ -191,7 +189,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
             )
             self.walls.append(w)
 
-        # Register a Door Type + Door Instance with a local non-shared Family parameter
         self.door_type = self.doc.register(
             MockElementType(
                 elem_id=2002,
@@ -238,7 +235,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
                         spec_id=MockSpecTypeId.String.Text,
                         doc=self.doc,
                     ),
-                    # Non-shared, non-built-in, NOT in doc.ParameterBindings -> Unknown
                     MockParameter(
                         name="Door Panel Undercut",
                         storage_type=MockStorageType.Double,
@@ -276,8 +272,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
         self.assertEqual(snapshot.TotalSelectedCount, 4)
         self.assertEqual(snapshot.CategoryCount, 2)
         self.assertEqual(snapshot.UniqueTypeCount, 2)
-
-        # WallType 2001 must be fetched via doc.GetElement ONCE despite 3 selected Wall instances!
         self.assertEqual(self.doc.get_element_counts.get(2001), 1)
         self.assertEqual(self.doc.get_element_counts.get(2002), 1)
 
@@ -287,7 +281,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
         col_svc = ParameterCollectorService(self.doc, db_module=MockDB)
         col_svc.collect_parameters(snapshot)
 
-        # WallType.Parameters must only be iterated ONCE!
         self.assertEqual(self.wall_type_200.param_iter_count, 1)
         self.assertEqual(self.door_type.param_iter_count, 1)
 
@@ -298,7 +291,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
 
         by_name_scope = dict(((p.ParameterName, p.Scope), p) for p in params)
 
-        # 1. Built-in Instance Parameter common across all 4 elements ("Zone A")
         comments = by_name_scope[("Comments", SCOPE_INSTANCE)]
         self.assertEqual(comments.Source, SOURCE_BUILTIN)
         self.assertEqual(comments.BuiltInIdText, "ALL_MODEL_INSTANCE_COMMENTS")
@@ -306,7 +298,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
         self.assertFalse(comments.HasMultipleValues)
         self.assertEqual(comments.CurrentValue, "Zone A")
 
-        # 2. Built-in Instance Double Parameter on 3 Walls with different heights -> Multiple Values
         height = by_name_scope[("Unconnected Height", SCOPE_INSTANCE)]
         self.assertEqual(height.Source, SOURCE_BUILTIN)
         self.assertEqual(height.ElementCount, 3)
@@ -314,12 +305,10 @@ class TestStage1AndStage2Core(unittest.TestCase):
         self.assertEqual(height.CurrentValue, MULTIPLE_VALUES_TEXT)
         self.assertEqual(height.unit_label, "Millimeters")
 
-        # 3. Yes/No Integer Parameter
         structural = by_name_scope[("Structural", SCOPE_INSTANCE)]
         self.assertTrue(structural.is_yes_no)
         self.assertEqual(structural.CurrentValue, "Yes")
 
-        # 4. Project Parameter (Instance vs Type never confused)
         zone = by_name_scope[("Construction Zone", SCOPE_INSTANCE)]
         self.assertEqual(zone.Source, SOURCE_PROJECT)
         self.assertEqual(zone.ElementCount, 3)
@@ -333,7 +322,6 @@ class TestStage1AndStage2Core(unittest.TestCase):
         self.assertEqual(cost_code.ElementCount, 3)
         self.assertEqual(cost_code.CurrentValue, "WALL-EXT-01")
 
-        # 5. Shared Parameter (Instance & Type)
         acoustic = by_name_scope[("Acoustic Rating", SCOPE_INSTANCE)]
         self.assertEqual(acoustic.Source, SOURCE_SHARED)
         self.assertEqual(acoustic.GuidText, SHARED_GUID_ACOUSTIC)
@@ -347,13 +335,11 @@ class TestStage1AndStage2Core(unittest.TestCase):
         self.assertTrue(fire_shared.HasMultipleValues)
         self.assertEqual(fire_shared.CurrentValue, MULTIPLE_VALUES_TEXT)
 
-        # 6. Non-shared, non-built-in unbound family parameter -> Unknown (not guessed as Project!)
         undercut = by_name_scope[("Door Panel Undercut", SCOPE_INSTANCE)]
         self.assertEqual(undercut.Source, SOURCE_UNKNOWN)
         self.assertEqual(undercut.ElementCount, 1)
         self.assertEqual(undercut.CurrentValue, "10 mm")
 
-        # 7. Read-only Width Type Parameter & Protected System ElementId Parameter
         width = by_name_scope[("Width", SCOPE_TYPE)]
         self.assertTrue(width.IsReadOnly)
         self.assertEqual(width.ReadOnlyText, "Yes")
