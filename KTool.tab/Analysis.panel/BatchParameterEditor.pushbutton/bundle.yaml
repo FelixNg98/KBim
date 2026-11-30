@@ -1,0 +1,11 @@
+title:
+  en_us: |-
+    Batch Param
+    Editor
+tooltip:
+  en_us: >-
+    Collect, search, filter, inspect, preview, and batch-edit Instance and Type
+    Parameters of currently selected Revit Elements with Revit 2024 unit conversion
+    and shared Type conflict warnings.
+author: KTool
+min_revit_ver: 2022

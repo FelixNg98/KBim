@@ -1,0 +1,827 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Batch Parameter Editor"
+        Height="780"
+        Width="1240"
+        MinHeight="620"
+        MinWidth="980"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        Background="#F4F6F9"
+        FontFamily="Segoe UI">
+
+    <Grid Margin="16">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ============================================================== -->
+        <!-- 1. HEADER                                                      -->
+        <!-- ============================================================== -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0" Orientation="Vertical">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <TextBlock Text="Batch Parameter Editor"
+                               FontSize="21"
+                               FontWeight="Bold"
+                               Foreground="#0F172A"
+                               VerticalAlignment="Center"/>
+                    <Border Background="#E0E7FF"
+                            BorderBrush="#C7D2FE"
+                            BorderThickness="1"
+                            CornerRadius="11"
+                            Padding="10,3"
+                            Margin="12,0,0,0"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="SelectionBadgeText"
+                                   Text="0 Elements Selected"
+                                   FontSize="12"
+                                   FontWeight="SemiBold"
+                                   Foreground="#3730A3"/>
+                    </Border>
+                    <Border Background="#F1F5F9"
+                            BorderBrush="#CBD5E1"
+                            BorderThickness="1"
+                            CornerRadius="11"
+                            Padding="10,3"
+                            Margin="8,0,0,0"
+                            VerticalAlignment="Center">
+                        <TextBlock x:Name="ParameterCountBadgeText"
+                                   Text="0 Parameters"
+                                   FontSize="12"
+                                   Foreground="#475569"/>
+                    </Border>
+                </StackPanel>
+                <TextBlock x:Name="HeaderSubtitleText"
+                           Text="Inspect, filter, preview, and batch-edit Instance and Type Parameters of selected Revit Elements"
+                           FontSize="12.5"
+                           Foreground="#64748B"
+                           Margin="0,4,0,0"/>
+            </StackPanel>
+
+            <Button x:Name="RefreshButton"
+                    Grid.Column="1"
+                    Content="Refresh Selection"
+                    Width="148"
+                    Height="36"
+                    VerticalAlignment="Center"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    BorderThickness="1"
+                    Foreground="#1E293B"
+                    FontWeight="SemiBold"
+                    FontSize="13"
+                    Cursor="Hand"
+                    ToolTip="Reload the currently selected elements from the active Revit view"/>
+        </Grid>
+
+        <!-- ============================================================== -->
+        <!-- 2. SEARCH AND FILTER PANEL                                     -->
+        <!-- ============================================================== -->
+        <Border Grid.Row="1"
+                Background="White"
+                BorderBrush="#DCE2E9"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,10"
+                Margin="0,0,0,12">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="1.6*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="14"/>
+                    <ColumnDefinition Width="0.85*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="0.95*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="1.15*"/>
+                    <ColumnDefinition Width="10"/>
+                    <ColumnDefinition Width="0.85*"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Search TextBox -->
+                <StackPanel Grid.Column="0">
+                    <TextBlock Text="Search Parameter Name"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               Margin="0,0,0,4"/>
+                    <Grid>
+                        <TextBox x:Name="SearchBox"
+                                 Height="32"
+                                 Padding="9,0"
+                                 FontSize="13"
+                                 VerticalContentAlignment="Center"
+                                 Background="White"
+                                 BorderBrush="#CBD5E1"
+                                 BorderThickness="1"/>
+                        <TextBlock x:Name="SearchWatermark"
+                                   Text="Type to search parameter names..."
+                                   IsHitTestVisible="False"
+                                   VerticalAlignment="Center"
+                                   Margin="11,0,0,0"
+                                   FontSize="12.5"
+                                   Foreground="#94A3B8"/>
+                    </Grid>
+                </StackPanel>
+
+                <!-- Clear Search Button -->
+                <Button x:Name="ClearSearchButton"
+                        Grid.Column="1"
+                        Content="Clear"
+                        Width="64"
+                        Height="32"
+                        VerticalAlignment="Bottom"
+                        Margin="6,0,0,0"
+                        Background="#F8FAFC"
+                        BorderBrush="#CBD5E1"
+                        Foreground="#475569"
+                        FontSize="12.5"
+                        Cursor="Hand"
+                        ToolTip="Clear search query"/>
+
+                <!-- Scope Filter -->
+                <StackPanel Grid.Column="3">
+                    <TextBlock Text="Scope"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               Margin="0,0,0,4"/>
+                    <ComboBox x:Name="ScopeComboBox"
+                              Height="32"
+                              VerticalContentAlignment="Center"
+                              FontSize="12.5"/>
+                </StackPanel>
+
+                <!-- StorageType Filter -->
+                <StackPanel Grid.Column="5">
+                    <TextBlock Text="StorageType"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               Margin="0,0,0,4"/>
+                    <ComboBox x:Name="StorageTypeComboBox"
+                              Height="32"
+                              VerticalContentAlignment="Center"
+                              FontSize="12.5"/>
+                </StackPanel>
+
+                <!-- Source Filter -->
+                <StackPanel Grid.Column="7">
+                    <TextBlock Text="Parameter Source"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               Margin="0,0,0,4"/>
+                    <ComboBox x:Name="SourceComboBox"
+                              Height="32"
+                              VerticalContentAlignment="Center"
+                              FontSize="12.5"/>
+                </StackPanel>
+
+                <!-- Read-only Filter -->
+                <StackPanel Grid.Column="9">
+                    <TextBlock Text="Read-only"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="#475569"
+                               Margin="0,0,0,4"/>
+                    <ComboBox x:Name="ReadOnlyComboBox"
+                              Height="32"
+                              VerticalContentAlignment="Center"
+                              FontSize="12.5"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- ============================================================== -->
+        <!-- 3. MAIN CONTENT AREA: DATAGRID (LEFT) + DETAIL/EDIT (RIGHT)    -->
+        <!-- ============================================================== -->
+        <Grid Grid.Row="2">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" MinWidth="520"/>
+                <ColumnDefinition Width="12"/>
+                <ColumnDefinition Width="420" MinWidth="350"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- LEFT: Parameter DataGrid -->
+            <Border Grid.Column="0"
+                    Background="White"
+                    BorderBrush="#DCE2E9"
+                    BorderThickness="1"
+                    CornerRadius="6"
+                    ClipToBounds="True">
+                <Grid>
+                    <DataGrid x:Name="ParameterGrid"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              CanUserReorderColumns="True"
+                              CanUserSortColumns="True"
+                              IsReadOnly="True"
+                              HeadersVisibility="Column"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#EEF2F6"
+                              Background="White"
+                              RowBackground="White"
+                              AlternatingRowBackground="#FAFBFD"
+                              BorderThickness="0"
+                              SelectionMode="Single"
+                              SelectionUnit="FullRow"
+                              RowHeight="35"
+                              ColumnHeaderHeight="38"
+                              FontSize="12.5">
+
+                        <DataGrid.RowStyle>
+                            <Style TargetType="DataGridRow">
+                                <Setter Property="ToolTip" Value="{Binding ReadOnlyExplanation}"/>
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                                        <Setter Property="Foreground" Value="#64748B"/>
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </DataGrid.RowStyle>
+
+                        <DataGrid.Columns>
+                            <!-- 1. Parameter Name -->
+                            <DataGridTextColumn Header="Parameter Name"
+                                                Binding="{Binding ParameterName}"
+                                                SortMemberPath="ParameterName"
+                                                Width="1.6*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Margin" Value="10,0"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                        <Setter Property="Foreground" Value="#0F172A"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                                                <Setter Property="Foreground" Value="#475569"/>
+                                                <Setter Property="FontWeight" Value="Normal"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+
+                            <!-- 2. Scope Badge (Instance / Type) -->
+                            <DataGridTemplateColumn Header="Scope"
+                                                    SortMemberPath="Scope"
+                                                    Width="88">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="10"
+                                                Padding="8,2"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#E0F2FE"/>
+                                                    <Setter Property="BorderBrush" Value="#BAE6FD"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsTypeScope}" Value="True">
+                                                            <Setter Property="Background" Value="#EDE9FE"/>
+                                                            <Setter Property="BorderBrush" Value="#DDD6FE"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding Scope}"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#0369A1"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsTypeScope}" Value="True">
+                                                                <Setter Property="Foreground" Value="#6D28D9"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- 3. Source Badge (Shared / Project / Built-in / Unknown) -->
+                            <DataGridTemplateColumn Header="Source"
+                                                    SortMemberPath="Source"
+                                                    Width="96">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="10"
+                                                Padding="8,2"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                BorderThickness="1">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="#F1F5F9"/>
+                                                    <Setter Property="BorderBrush" Value="#CBD5E1"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsSharedSource}" Value="True">
+                                                            <Setter Property="Background" Value="#DCFCE7"/>
+                                                            <Setter Property="BorderBrush" Value="#BBF7D0"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsProjectSource}" Value="True">
+                                                            <Setter Property="Background" Value="#FEF3C7"/>
+                                                            <Setter Property="BorderBrush" Value="#FDE68A"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding IsUnknownSource}" Value="True">
+                                                            <Setter Property="Background" Value="#F3F4F6"/>
+                                                            <Setter Property="BorderBrush" Value="#E5E7EB"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding SourceDisplay}"
+                                                       FontSize="11.5"
+                                                       FontWeight="SemiBold">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#334155"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsSharedSource}" Value="True">
+                                                                <Setter Property="Foreground" Value="#15803D"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsProjectSource}" Value="True">
+                                                                <Setter Property="Foreground" Value="#B45309"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding IsUnknownSource}" Value="True">
+                                                                <Setter Property="Foreground" Value="#6B7280"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- 4. StorageType -->
+                            <DataGridTextColumn Header="StorageType"
+                                                Binding="{Binding StorageType}"
+                                                SortMemberPath="StorageType"
+                                                Width="92">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="#475569"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+
+                            <!-- 5. Read-only -->
+                            <DataGridTemplateColumn Header="Read-only"
+                                                    SortMemberPath="ReadOnlyText"
+                                                    Width="82">
+                                <DataGridTemplateColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Border CornerRadius="4"
+                                                Padding="6,1"
+                                                HorizontalAlignment="Center"
+                                                VerticalAlignment="Center"
+                                                ToolTip="{Binding ReadOnlyExplanation}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                                                            <Setter Property="Background" Value="#FEE2E2"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding ReadOnlyText}"
+                                                       FontSize="11.5">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock">
+                                                        <Setter Property="Foreground" Value="#475569"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsReadOnly}" Value="True">
+                                                                <Setter Property="Foreground" Value="#B91C1C"/>
+                                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+                                        </Border>
+                                    </DataTemplate>
+                                </DataGridTemplateColumn.CellTemplate>
+                            </DataGridTemplateColumn>
+
+                            <!-- 6. Element Count -->
+                            <DataGridTextColumn Header="Elements"
+                                                Binding="{Binding ElementCount}"
+                                                SortMemberPath="ElementCount"
+                                                Width="76">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="HorizontalAlignment" Value="Center"/>
+                                        <Setter Property="Foreground" Value="#1E293B"/>
+                                        <Setter Property="FontWeight" Value="SemiBold"/>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+
+                            <!-- 7. Current Value -->
+                            <DataGridTextColumn Header="Current Value"
+                                                Binding="{Binding CurrentValue}"
+                                                SortMemberPath="CurrentValue"
+                                                Width="1.4*">
+                                <DataGridTextColumn.ElementStyle>
+                                    <Style TargetType="TextBlock">
+                                        <Setter Property="VerticalAlignment" Value="Center"/>
+                                        <Setter Property="Margin" Value="10,0"/>
+                                        <Setter Property="Foreground" Value="#1E293B"/>
+                                        <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                        <Setter Property="ToolTip" Value="{Binding DistinctValuesPreview}"/>
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding HasMultipleValues}" Value="True">
+                                                <Setter Property="Foreground" Value="#B45309"/>
+                                                <Setter Property="FontStyle" Value="Italic"/>
+                                                <Setter Property="FontWeight" Value="SemiBold"/>
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </DataGridTextColumn.ElementStyle>
+                            </DataGridTextColumn>
+                        </DataGrid.Columns>
+                    </DataGrid>
+
+                    <!-- Empty Selection / No Matching Filters Overlay -->
+                    <Border x:Name="EmptyStateOverlay"
+                            Background="#CCFFFFFF"
+                            Visibility="Collapsed"
+                            IsHitTestVisible="False">
+                        <StackPanel HorizontalAlignment="Center"
+                                    VerticalAlignment="Center"
+                                    Margin="32">
+                            <TextBlock x:Name="EmptyStateTitleText"
+                                       Text="No Elements Selected"
+                                       FontSize="16"
+                                       FontWeight="SemiBold"
+                                       Foreground="#334155"
+                                       HorizontalAlignment="Center"/>
+                            <TextBlock x:Name="EmptyStateSubtitleText"
+                                       Text="Select one or more elements in Revit and click Refresh Selection."
+                                       FontSize="13"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap"
+                                       TextAlignment="Center"
+                                       MaxWidth="380"
+                                       Margin="0,6,0,0"/>
+                        </StackPanel>
+                    </Border>
+                </Grid>
+            </Border>
+
+            <!-- Draggable Splitter -->
+            <GridSplitter Grid.Column="1"
+                          Width="12"
+                          HorizontalAlignment="Stretch"
+                          VerticalAlignment="Stretch"
+                          Background="Transparent"
+                          ShowsPreview="True"/>
+
+            <!-- RIGHT: PARAMETER DETAIL + TYPE WARNING + EDITING PANELS -->
+            <ScrollViewer Grid.Column="2"
+                          VerticalScrollBarVisibility="Auto"
+                          HorizontalScrollBarVisibility="Disabled">
+                <StackPanel Orientation="Vertical">
+
+                    <!-- 3A. PARAMETER DETAIL PANEL -->
+                    <Border Background="White"
+                            BorderBrush="#DCE2E9"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="14,12"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="Parameter Details"
+                                       FontSize="14"
+                                       FontWeight="Bold"
+                                       Foreground="#0F172A"
+                                       Margin="0,0,0,8"/>
+
+                            <TextBlock x:Name="DetailParamNameText"
+                                       Text="Select a parameter"
+                                       FontSize="15"
+                                       FontWeight="SemiBold"
+                                       Foreground="#1E293B"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,10"/>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="138"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <TextBlock Grid.Row="0" Grid.Column="0" Text="Scope:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="DetailScopeText" Grid.Row="0" Grid.Column="1" Text="-" FontWeight="SemiBold" Foreground="#1E293B" FontSize="12" Margin="0,0,0,5"/>
+
+                                <TextBlock Grid.Row="1" Grid.Column="0" Text="Source:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="DetailSourceText" Grid.Row="1" Grid.Column="1" Text="-" FontWeight="SemiBold" Foreground="#1E293B" FontSize="12" Margin="0,0,0,5" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="2" Grid.Column="0" Text="Storage / Type:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="DetailStorageTypeText" Grid.Row="2" Grid.Column="1" Text="-" Foreground="#1E293B" FontSize="12" Margin="0,0,0,5" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="3" Grid.Column="0" Text="Parameter ID:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="DetailParamIdText" Grid.Row="3" Grid.Column="1" Text="-" Foreground="#334155" FontSize="12" Margin="0,0,0,5"/>
+
+                                <TextBlock Grid.Row="4" Grid.Column="0" Text="Shared GUID:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="DetailGuidText"
+                                         Grid.Row="4" Grid.Column="1"
+                                         Text="N/A"
+                                         IsReadOnly="True"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         Foreground="#334155"
+                                         FontSize="11.5"
+                                         Padding="0"
+                                         Margin="0,0,0,5"
+                                         TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="5" Grid.Column="0" Text="Built-in ID:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBox x:Name="DetailBuiltInText"
+                                         Grid.Row="5" Grid.Column="1"
+                                         Text="N/A"
+                                         IsReadOnly="True"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         Foreground="#334155"
+                                         FontSize="11.5"
+                                         Padding="0"
+                                         Margin="0,0,0,5"
+                                         TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="6" Grid.Column="0" Text="Read-only:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="DetailReadOnlyText" Grid.Row="6" Grid.Column="1" Text="-" Foreground="#1E293B" FontSize="12" Margin="0,0,0,5" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="7" Grid.Column="0" Text="Affected Scope:" Foreground="#64748B" FontSize="12" Margin="0,0,0,5"/>
+                                <TextBlock x:Name="DetailAffectedCountText" Grid.Row="7" Grid.Column="1" Text="-" FontWeight="SemiBold" Foreground="#1E293B" FontSize="12" Margin="0,0,0,5" TextWrapping="Wrap"/>
+
+                                <TextBlock Grid.Row="8" Grid.Column="0" Text="Current Value:" Foreground="#64748B" FontSize="12"/>
+                                <TextBlock x:Name="DetailCurrentValueText" Grid.Row="8" Grid.Column="1" Text="-" FontWeight="SemiBold" Foreground="#0F172A" FontSize="12" TextWrapping="Wrap"/>
+                            </Grid>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3B. TYPE PARAMETER CONFLICT WARNING BANNER -->
+                    <Border x:Name="TypeWarningBanner"
+                            Background="#FFFBEB"
+                            BorderBrush="#F59E0B"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="12,10"
+                            Margin="0,0,0,10"
+                            Visibility="Collapsed">
+                        <StackPanel>
+                            <TextBlock Text="Type Parameter Shared Impact Warning"
+                                       FontSize="12.5"
+                                       FontWeight="Bold"
+                                       Foreground="#92400E"
+                                       Margin="0,0,0,4"/>
+                            <TextBlock x:Name="TypeWarningText"
+                                       Text=""
+                                       FontSize="12"
+                                       Foreground="#B45309"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- 3C. BATCH EDITING PANEL -->
+                    <Border Background="White"
+                            BorderBrush="#DCE2E9"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="14,12">
+                        <StackPanel>
+                            <TextBlock Text="Batch Parameter Editing"
+                                       FontSize="14"
+                                       FontWeight="Bold"
+                                       Foreground="#0F172A"
+                                       Margin="0,0,0,4"/>
+
+                            <TextBlock x:Name="EditHintText"
+                                       Text="Select an editable parameter from the table to enter a new value."
+                                       FontSize="12"
+                                       Foreground="#64748B"
+                                       TextWrapping="Wrap"
+                                       Margin="0,0,0,8"/>
+
+                            <TextBlock Text="New Value"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="#334155"
+                                       Margin="0,0,0,4"/>
+
+                            <TextBox x:Name="NewValueTextBox"
+                                     Height="34"
+                                     Padding="8,0"
+                                     VerticalContentAlignment="Center"
+                                     FontSize="13"
+                                     Background="White"
+                                     BorderBrush="#CBD5E1"
+                                     BorderThickness="1"
+                                     IsEnabled="False"/>
+
+                            <!-- Action Buttons: Validate, Preview, Apply, Cancel -->
+                            <Grid Margin="0,10,0,10">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="1.15*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <Button x:Name="ValidateButton"
+                                        Grid.Column="0"
+                                        Content="Validate"
+                                        Height="34"
+                                        Background="#F8FAFC"
+                                        BorderBrush="#CBD5E1"
+                                        Foreground="#1E293B"
+                                        FontSize="12.5"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand"
+                                        IsEnabled="False"
+                                        ToolTip="Validate new value format and unit conversion without modifying elements"/>
+
+                                <Button x:Name="PreviewButton"
+                                        Grid.Column="2"
+                                        Content="Preview"
+                                        Height="34"
+                                        Background="#EFF6FF"
+                                        BorderBrush="#93C5FD"
+                                        Foreground="#1D4ED8"
+                                        FontSize="12.5"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand"
+                                        IsEnabled="False"
+                                        ToolTip="Display a detailed edit preview of affected elements or unique types"/>
+
+                                <Button x:Name="ApplyButton"
+                                        Grid.Column="4"
+                                        Content="Apply"
+                                        Height="34"
+                                        Background="#2563EB"
+                                        BorderBrush="#1D4ED8"
+                                        Foreground="White"
+                                        FontSize="12.5"
+                                        FontWeight="SemiBold"
+                                        Cursor="Hand"
+                                        IsEnabled="False"
+                                        ToolTip="Apply the validated parameter value inside a Revit Transaction"/>
+
+                                <Button x:Name="CancelEditButton"
+                                        Grid.Column="6"
+                                        Content="Cancel"
+                                        Height="34"
+                                        Background="White"
+                                        BorderBrush="#CBD5E1"
+                                        Foreground="#475569"
+                                        FontSize="12.5"
+                                        Cursor="Hand"
+                                        ToolTip="Clear input and cancel any staged edit preview"/>
+                            </Grid>
+
+                            <!-- Validation & Edit Preview Output Box -->
+                            <Border x:Name="FeedbackBorder"
+                                    Background="#F8FAFC"
+                                    BorderBrush="#E2E8F0"
+                                    BorderThickness="1"
+                                    CornerRadius="5"
+                                    Padding="10,8"
+                                    MinHeight="92">
+                                <TextBox x:Name="FeedbackTextBox"
+                                         Text="No edit staged."
+                                         IsReadOnly="True"
+                                         BorderThickness="0"
+                                         Background="Transparent"
+                                         Foreground="#475569"
+                                         FontSize="12"
+                                         TextWrapping="Wrap"
+                                         VerticalScrollBarVisibility="Auto"
+                                         MaxHeight="170"/>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+                </StackPanel>
+            </ScrollViewer>
+        </Grid>
+
+        <!-- ============================================================== -->
+        <!-- 4. FOOTER: OPERATION STATUS & COUNTERS                         -->
+        <!-- ============================================================== -->
+        <Border Grid.Row="3"
+                Background="White"
+                BorderBrush="#DCE2E9"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,8"
+                Margin="0,12,0,0">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <TextBlock x:Name="StatusText"
+                           Grid.Column="0"
+                           Text="Ready."
+                           VerticalAlignment="Center"
+                           FontSize="12.5"
+                           Foreground="#334155"
+                           TextTrimming="CharacterEllipsis"
+                           Margin="0,0,14,0"/>
+
+                <Border Grid.Column="1"
+                        Background="#DCFCE7"
+                        CornerRadius="4"
+                        Padding="8,3"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="SuccessCountText"
+                               Text="Successful: 0"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#15803D"/>
+                </Border>
+
+                <Border Grid.Column="2"
+                        Background="#FEF3C7"
+                        CornerRadius="4"
+                        Padding="8,3"
+                        Margin="0,0,8,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="SkippedCountText"
+                               Text="Skipped: 0"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#B45309"/>
+                </Border>
+
+                <Border Grid.Column="3"
+                        Background="#FEE2E2"
+                        CornerRadius="4"
+                        Padding="8,3"
+                        Margin="0,0,12,0"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="FailedCountText"
+                               Text="Failed: 0"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Foreground="#B91C1C"/>
+                </Border>
+
+                <Button x:Name="CloseWindowButton"
+                        Grid.Column="4"
+                        Content="Close"
+                        IsCancel="True"
+                        Width="84"
+                        Height="30"
+                        Background="#F8FAFC"
+                        BorderBrush="#CBD5E1"
+                        Foreground="#334155"
+                        FontSize="12.5"
+                        Cursor="Hand"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>
