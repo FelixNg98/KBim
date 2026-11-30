@@ -1,0 +1,11 @@
+title:
+  en_us: |-
+    Param Value
+    Combiner
+tooltip:
+  en_us: >-
+    Combine values from multiple Instance and Type source Parameters into a
+    destination String Parameter with custom separators, prefixes, suffixes,
+    live preview, and grouped Type transaction safety.
+author: KTool
+min_revit_ver: 2022

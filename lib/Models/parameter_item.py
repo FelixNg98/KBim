@@ -176,6 +176,31 @@ class ParameterItem(object):
         return u"Unknown"
 
     @property
+    def IsFamilyOrigin(self):
+        """Return True when parameter is a non-shared, non-project, non-built-in family parameter."""
+        return self.source == SOURCE_UNKNOWN and self.parameter_id_value > 0
+
+    @property
+    def OriginDisplay(self):
+        """Short label distinguishing Shared, Project, Family, Built-in, and Unknown origins."""
+        if self.source == SOURCE_SHARED:
+            return u"Shared"
+        if self.source == SOURCE_PROJECT:
+            return u"Project"
+        if self.source == SOURCE_BUILTIN:
+            return u"Built-in"
+        if self.IsFamilyOrigin:
+            return u"Family"
+        return u"Unknown"
+
+    @property
+    def OriginFullLabel(self):
+        """Descriptive origin label including Family Parameter identification."""
+        if self.IsFamilyOrigin:
+            return u"Family Parameter"
+        return self.source
+
+    @property
     def StorageType(self):
         return self.storage_type_name
 

@@ -56,6 +56,9 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         self.vm = viewmodel
         self.ext_handler = ext_handler
         self.ext_event = ext_event
+        self._combiner_window = None
+        self._combiner_handler = None
+        self._combiner_ext_event = None
         self._suppress_filter_events = False
         self._grid_collection = ObservableCollection[object]()
 
@@ -89,6 +92,7 @@ class BatchParameterEditorWindow(forms.WPFWindow):
             self._suppress_filter_events = False
 
     def _wire_events(self):
+        self.CombineValuesButton.Click += self._on_open_combiner_clicked
         self.RefreshButton.Click += self._on_refresh_clicked
         self.SearchBox.TextChanged += self._on_search_text_changed
         self.ClearSearchButton.Click += self._on_clear_search_clicked
@@ -325,6 +329,55 @@ class BatchParameterEditorWindow(forms.WPFWindow):
             self._sync_all_ui()
 
         self._run_revit_action(_do_refresh)
+
+    def _on_open_combiner_clicked(self, sender, args):
+        if self._combiner_window is not None:
+            try:
+                if self._combiner_window.is_open():
+                    self._combiner_window.Activate()
+                    self._combiner_window.Focus()
+                    return
+            except Exception:
+                pass
+            self._combiner_window = None
+
+        def _launch_combiner():
+            try:
+                from UI.ParaValueCombinerWindow import ParaValueCombinerWindow
+                from UI.RevitExternalEventHandler import create_external_event_bridge
+                from ViewModels.para_value_combiner_viewmodel import (
+                    ParaValueCombinerViewModel,
+                )
+            except ImportError:
+                from lib.UI.ParaValueCombinerWindow import ParaValueCombinerWindow
+                from lib.UI.RevitExternalEventHandler import create_external_event_bridge
+                from lib.ViewModels.para_value_combiner_viewmodel import (
+                    ParaValueCombinerViewModel,
+                )
+
+            comb_vm = ParaValueCombinerViewModel(
+                doc=self.vm.doc,
+                uidoc=self.vm.uidoc,
+                db_module=self.vm.db,
+            )
+            if self.ext_event is not None:
+                c_handler, c_event = create_external_event_bridge()
+                comb_win = ParaValueCombinerWindow(
+                    viewmodel=comb_vm,
+                    ext_handler=c_handler,
+                    ext_event=c_event,
+                )
+                self._combiner_handler = c_handler
+                self._combiner_ext_event = c_event
+                self._combiner_window = comb_win
+                comb_win.show_modeless()
+            else:
+                comb_win = ParaValueCombinerWindow(viewmodel=comb_vm)
+                comb_win.ShowDialog()
+                self.vm.refresh_selection()
+                self._sync_all_ui()
+
+        self._run_revit_action(_launch_combiner)
 
     def _on_search_text_changed(self, sender, args):
         if self._suppress_filter_events:

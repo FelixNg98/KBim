@@ -67,20 +67,35 @@
                            Margin="0,4,0,0"/>
             </StackPanel>
 
-            <Button x:Name="RefreshButton"
-                    Grid.Column="1"
-                    Content="Refresh Selection"
-                    Width="148"
-                    Height="36"
-                    VerticalAlignment="Center"
-                    Background="White"
-                    BorderBrush="#CBD5E1"
-                    BorderThickness="1"
-                    Foreground="#1E293B"
-                    FontWeight="SemiBold"
-                    FontSize="13"
-                    Cursor="Hand"
-                    ToolTip="Reload the currently selected elements from the active Revit view"/>
+            <StackPanel Grid.Column="1"
+                        Orientation="Horizontal"
+                        VerticalAlignment="Center">
+                <Button x:Name="CombineValuesButton"
+                        Content="Combine Values..."
+                        Width="144"
+                        Height="36"
+                        Margin="0,0,8,0"
+                        Background="#EFF6FF"
+                        BorderBrush="#93C5FD"
+                        BorderThickness="1"
+                        Foreground="#1D4ED8"
+                        FontWeight="SemiBold"
+                        FontSize="13"
+                        Cursor="Hand"
+                        ToolTip="Open Parameter Value Combiner to merge multiple source Parameters into one destination Parameter"/>
+                <Button x:Name="RefreshButton"
+                        Content="Refresh Selection"
+                        Width="148"
+                        Height="36"
+                        Background="White"
+                        BorderBrush="#CBD5E1"
+                        BorderThickness="1"
+                        Foreground="#1E293B"
+                        FontWeight="SemiBold"
+                        FontSize="13"
+                        Cursor="Hand"
+                        ToolTip="Reload the currently selected elements from the active Revit view"/>
+            </StackPanel>
         </Grid>
 
         <!-- ============================================================== -->

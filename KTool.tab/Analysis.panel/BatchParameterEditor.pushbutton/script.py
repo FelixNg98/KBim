@@ -32,13 +32,18 @@ def _purge_bpe_modules():
     """Clear cached Batch Parameter Editor modules in lib/ when reopening window."""
     exact_or_prefixes = (
         "Models",
+        "Utils",
         "ViewModels",
         "Service.revit_compat",
         "Service.selection_service",
         "Service.parameter_classifier",
         "Service.parameter_collector",
         "Service.parameter_editor",
+        "Service.parameter_value_service",
+        "Service.parameter_validation_service",
+        "Service.parameter_combine_service",
         "UI.BatchParameterEditorWindow",
+        "UI.ParaValueCombinerWindow",
         "UI.RevitExternalEventHandler",
     )
     stale = [
