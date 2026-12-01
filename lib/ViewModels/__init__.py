@@ -9,9 +9,11 @@ from .batch_parameter_viewmodel import (
     STORAGE_FILTER_OPTIONS,
     BatchParameterViewModel,
 )
+from .host_inspector_viewmodel import HostInspectorViewModel
 
 __all__ = [
     "BatchParameterViewModel",
+    "HostInspectorViewModel",
     "FILTER_ALL",
     "SCOPE_FILTER_OPTIONS",
     "STORAGE_FILTER_OPTIONS",

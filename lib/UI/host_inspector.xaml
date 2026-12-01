@@ -1,0 +1,1133 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Host Inspector V3 — BIM Relationship QA/QC"
+        Height="860"
+        Width="1420"
+        MinHeight="680"
+        MinWidth="1120"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        Background="{DynamicResource BgWindowBrush}"
+        Foreground="{DynamicResource TextPrimaryBrush}"
+        FontFamily="Segoe UI">
+
+    <Window.Resources>
+        <!-- Default Light Theme Brushes (Switched dynamically for Dark Mode) -->
+        <SolidColorBrush x:Key="BgWindowBrush" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="BgSidebarBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="BgSurfaceBrush" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="BgSubtleBrush" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="BorderMainBrush" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="TextPrimaryBrush" Color="#0F172A"/>
+        <SolidColorBrush x:Key="TextSecondaryBrush" Color="#334155"/>
+        <SolidColorBrush x:Key="TextMutedBrush" Color="#64748B"/>
+        <SolidColorBrush x:Key="NavActiveBgBrush" Color="#EFF6FF"/>
+        <SolidColorBrush x:Key="NavActiveFgBrush" Color="#1D4ED8"/>
+
+        <!-- TreeView Hierarchical Template for Multi-Level Host -> Hosted -> Nested -->
+        <HierarchicalDataTemplate x:Key="RelationshipTreeItemTemplate"
+                                  ItemsSource="{Binding Children}">
+            <Border Padding="6,4"
+                    Margin="0,1"
+                    CornerRadius="4"
+                    Background="Transparent">
+                <StackPanel Orientation="Vertical">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Border CornerRadius="4"
+                                Padding="6,1"
+                                Margin="0,0,7,0"
+                                Background="#DBEAFE">
+                            <TextBlock Text="{Binding RelationBadgeText}"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="#1E40AF"/>
+                        </Border>
+                        <TextBlock Text="{Binding NodeHeaderText}"
+                                   FontSize="12.5"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                   VerticalAlignment="Center"/>
+                    </StackPanel>
+                    <TextBlock Text="{Binding NodeSubHeaderText}"
+                               FontSize="11"
+                               Foreground="{DynamicResource TextMutedBrush}"
+                               Margin="4,1,0,0"/>
+                </StackPanel>
+            </Border>
+        </HierarchicalDataTemplate>
+    </Window.Resources>
+
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- ================================================================== -->
+        <!-- WORKSPACE: LEFT SIDEBAR + MAIN CONTENT                             -->
+        <!-- ================================================================== -->
+        <Grid Grid.Row="0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="268" MinWidth="240" MaxWidth="360"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+            </Grid.ColumnDefinitions>
+
+            <!-- ============================================================== -->
+            <!-- LEFT PANEL: NAVIGATION, CONFIG, CATEGORY FILTERS               -->
+            <!-- ============================================================== -->
+            <Border Grid.Column="0"
+                    Background="{DynamicResource BgSidebarBrush}"
+                    BorderBrush="{DynamicResource BorderMainBrush}"
+                    BorderThickness="0,0,1,0"
+                    Padding="12">
+                <Grid>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- App Brand & Theme Switcher -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10">
+                        <StackPanel DockPanel.Dock="Left">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock Text="Host Inspector"
+                                           FontSize="17"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+                                <Border Background="#DBEAFE"
+                                        CornerRadius="4"
+                                        Padding="5,1"
+                                        Margin="6,0,0,0"
+                                        VerticalAlignment="Center">
+                                    <TextBlock Text="V3"
+                                               FontSize="10.5"
+                                               FontWeight="Bold"
+                                               Foreground="#1D4ED8"/>
+                                </Border>
+                            </StackPanel>
+                            <TextBlock Text="BIM Relationship QA/QC"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"/>
+                        </StackPanel>
+                        <Button x:Name="ThemeToggleButton"
+                                DockPanel.Dock="Right"
+                                Content="Dark"
+                                Width="52"
+                                Height="26"
+                                HorizontalAlignment="Right"
+                                VerticalAlignment="Top"
+                                Background="{DynamicResource BgSubtleBrush}"
+                                BorderBrush="{DynamicResource BorderMainBrush}"
+                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                FontSize="11"
+                                Cursor="Hand"
+                                ToolTip="Switch between Light and Dark themes"/>
+                    </DockPanel>
+
+                    <!-- Navigation Menu -->
+                    <StackPanel Grid.Row="1" Margin="0,0,0,10">
+                        <TextBlock Text="NAVIGATION"
+                                   FontSize="10"
+                                   FontWeight="Bold"
+                                   Foreground="{DynamicResource TextMutedBrush}"
+                                   Margin="2,0,0,4"/>
+                        <Button x:Name="NavOverviewButton"
+                                Content="1. Overview Dashboard"
+                                Height="31"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,0"
+                                Margin="0,1"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"/>
+                        <Button x:Name="NavTreeButton"
+                                Content="2. Relationship Tree"
+                                Height="31"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,0"
+                                Margin="0,1"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"/>
+                        <Button x:Name="NavValidationButton"
+                                Content="3. Host Validation"
+                                Height="31"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,0"
+                                Margin="0,1"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"/>
+                        <Button x:Name="NavOrphanButton"
+                                Content="4. Orphaned Elements"
+                                Height="31"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,0"
+                                Margin="0,1"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"/>
+                        <Button x:Name="NavConsistencyButton"
+                                Content="5. Consistency Check"
+                                Height="31"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,0"
+                                Margin="0,1"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"/>
+                        <Button x:Name="NavReportsButton"
+                                Content="6. Reports &amp; Logs"
+                                Height="31"
+                                HorizontalContentAlignment="Left"
+                                Padding="10,0"
+                                Margin="0,1"
+                                FontWeight="SemiBold"
+                                Cursor="Hand"/>
+                    </StackPanel>
+
+                    <!-- Analysis Configuration -->
+                    <Border Grid.Row="2"
+                            Background="{DynamicResource BgSubtleBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="9"
+                            Margin="0,0,0,10">
+                        <StackPanel>
+                            <TextBlock Text="ANALYSIS CONFIGURATION"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       Margin="0,0,0,5"/>
+                            <TextBlock Text="Analysis Scope"
+                                       FontSize="11"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       Margin="0,0,0,3"/>
+                            <ComboBox x:Name="ScopeComboBox"
+                                      Height="28"
+                                      FontSize="12"
+                                      VerticalContentAlignment="Center"
+                                      Margin="0,0,0,6"/>
+                            <CheckBox x:Name="IncludeDepsCheckBox"
+                                      Content="Include General Dependencies"
+                                      IsChecked="True"
+                                      FontSize="11.5"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"
+                                      Margin="0,0,0,8"
+                                      ToolTip="Include Work-Plane / secondary dependencies distinctly alongside Direct Host relationships"/>
+
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="6"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Button x:Name="RunAnalysisButton"
+                                        Grid.Column="0"
+                                        Content="Run QA/QC Analysis"
+                                        Height="34"
+                                        Background="#1D4ED8"
+                                        BorderBrush="#1E40AF"
+                                        Foreground="White"
+                                        FontWeight="Bold"
+                                        FontSize="12.5"
+                                        Cursor="Hand"/>
+                                <Button x:Name="CancelAnalysisButton"
+                                        Grid.Column="2"
+                                        Content="Cancel"
+                                        Width="58"
+                                        Height="34"
+                                        IsEnabled="False"
+                                        Background="#FEE2E2"
+                                        BorderBrush="#FCA5A5"
+                                        Foreground="#991B1B"
+                                        FontWeight="SemiBold"
+                                        FontSize="11.5"
+                                        Cursor="Hand"/>
+                            </Grid>
+
+                            <Button x:Name="QuickSelectHostButton"
+                                    Content="Quick: Select Host of Selection"
+                                    Height="27"
+                                    Background="{DynamicResource BgSurfaceBrush}"
+                                    BorderBrush="{DynamicResource BorderMainBrush}"
+                                    Foreground="{DynamicResource TextSecondaryBrush}"
+                                    FontSize="11"
+                                    Cursor="Hand"
+                                    ToolTip="V1/V2 Quick Action: Resolve and highlight the Host(s) of currently selected Revit elements"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Category Filters -->
+                    <Grid Grid.Row="3">
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
+                            <RowDefinition Height="*"/>
+                        </Grid.RowDefinitions>
+                        <DockPanel Grid.Row="0" Margin="0,0,0,4">
+                            <TextBlock Text="CATEGORY FILTERS"
+                                       FontSize="10"
+                                       FontWeight="Bold"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center"/>
+                            <StackPanel Orientation="Horizontal"
+                                        HorizontalAlignment="Right"
+                                        DockPanel.Dock="Right">
+                                <Button x:Name="CatSelectAllButton"
+                                        Content="All"
+                                        Width="32"
+                                        Height="20"
+                                        FontSize="10"
+                                        Margin="0,0,3,0"
+                                        Cursor="Hand"/>
+                                <Button x:Name="CatSelectNoneButton"
+                                        Content="None"
+                                        Width="38"
+                                        Height="20"
+                                        FontSize="10"
+                                        Margin="0,0,3,0"
+                                        Cursor="Hand"/>
+                                <Button x:Name="CatRefreshButton"
+                                        Content="Reload"
+                                        Width="44"
+                                        Height="20"
+                                        FontSize="10"
+                                        Cursor="Hand"/>
+                            </StackPanel>
+                        </DockPanel>
+                        <Border Grid.Row="1"
+                                Background="{DynamicResource BgSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderMainBrush}"
+                                BorderThickness="1"
+                                CornerRadius="5"
+                                Padding="6">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <ItemsControl x:Name="CategoryFilterItemsControl">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <CheckBox Content="{Binding CategoryName}"
+                                                      IsChecked="{Binding IsChecked, Mode=TwoWay}"
+                                                      Margin="2,2"
+                                                      FontSize="11.5"
+                                                      Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </ScrollViewer>
+                        </Border>
+                    </Grid>
+                </Grid>
+            </Border>
+
+            <GridSplitter Grid.Column="1"
+                          Width="4"
+                          HorizontalAlignment="Center"
+                          VerticalAlignment="Stretch"
+                          Background="Transparent"/>
+
+            <!-- ============================================================== -->
+            <!-- MAIN CONTENT PANEL (6 VIEWS)                                   -->
+            <!-- ============================================================== -->
+            <Grid Grid.Column="2" Margin="12,10,12,10">
+
+                <!-- ========================================================== -->
+                <!-- VIEW 1: OVERVIEW (QA/QC DASHBOARD)                         -->
+                <!-- ========================================================== -->
+                <Grid x:Name="OverviewViewPanel" Visibility="Visible">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Summary Cards Host UniformGrid (Populated with reusable SummaryMetricCard UserControls) -->
+                    <UniformGrid x:Name="SummaryCardsHostGrid"
+                                 Grid.Row="0"
+                                 Rows="1"
+                                 Columns="7"
+                                 Margin="0,0,0,8"/>
+
+                    <!-- Issue Distribution Charts 2x2 Grid (Populated with reusable DistributionChartCard UserControls) -->
+                    <UniformGrid x:Name="DashboardChartsHostGrid"
+                                 Grid.Row="1"
+                                 Rows="2"
+                                 Columns="2"
+                                 Margin="-4,0,-4,8"/>
+
+                    <!-- Dashboard Issue Table Filter & Action Bar -->
+                    <Border Grid.Row="2"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,8">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="1.6*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="1.0*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                    <ColumnDefinition Width="8"/>
+                                    <ColumnDefinition Width="0.9*"/>
+                                </Grid.ColumnDefinitions>
+
+                                <StackPanel Grid.Column="0">
+                                    <TextBlock Text="Search Issues" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBox x:Name="DashSearchBox" Height="27" Padding="6,0" VerticalContentAlignment="Center" FontSize="12"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="2">
+                                    <TextBlock Text="Severity" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <ComboBox x:Name="DashSeverityCombo" Height="27" FontSize="11.5" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="4">
+                                    <TextBlock Text="Rule ID" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <ComboBox x:Name="DashRuleCombo" Height="27" FontSize="11.5" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="6">
+                                    <TextBlock Text="Category" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <ComboBox x:Name="DashCategoryCombo" Height="27" FontSize="11.5" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="8">
+                                    <TextBlock Text="Sort By" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <ComboBox x:Name="DashSortCombo" Height="27" FontSize="11.5" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Grid.Column="10">
+                                    <TextBlock Text="Group By" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <ComboBox x:Name="DashGroupCombo" Height="27" FontSize="11.5" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <DockPanel>
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <Button x:Name="DashCheckAllButton" Content="Check Shown" Height="26" Padding="8,0" Margin="0,0,5,0" FontSize="11" Cursor="Hand"/>
+                                    <Button x:Name="DashUncheckAllButton" Content="Uncheck All" Height="26" Padding="8,0" Margin="0,0,10,0" FontSize="11" Cursor="Hand"/>
+                                    <Button x:Name="DashSelectRevitButton" Content="Select in Revit" Height="26" Padding="10,0" Margin="0,0,5,0" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" FontSize="11.5" Cursor="Hand"/>
+                                    <Button x:Name="DashZoomRevitButton" Content="Zoom to Element" Height="26" Padding="10,0" Margin="0,0,5,0" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" FontSize="11.5" Cursor="Hand"/>
+                                    <Button x:Name="DashCopyIdButton" Content="Copy Element ID" Height="26" Padding="10,0" Margin="0,0,5,0" FontSize="11.5" Cursor="Hand"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                    <TextBlock x:Name="DashIssueCountText" Text="0 Issues" VerticalAlignment="Center" Margin="0,0,10,0" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <Button x:Name="DashExportSelectedXlsxButton" Content="Export Selected (.xlsx)" Height="26" Padding="10,0" Margin="0,0,5,0" Background="#ECFDF5" BorderBrush="#6EE7B7" Foreground="#047857" FontWeight="SemiBold" FontSize="11.5" Cursor="Hand"/>
+                                    <Button x:Name="DashExportSelectedCsvButton" Content="Export Selected (.csv)" Height="26" Padding="10,0" Background="#ECFDF5" BorderBrush="#6EE7B7" Foreground="#047857" FontWeight="SemiBold" FontSize="11.5" Cursor="Hand"/>
+                                </StackPanel>
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Dashboard Issue Table DataGrid -->
+                    <DataGrid x:Name="DashboardIssuesGrid"
+                              Grid.Row="3"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              CanUserDeleteRows="False"
+                              SelectionMode="Extended"
+                              GridLinesVisibility="Horizontal"
+                              HorizontalGridLinesBrush="#E2E8F0"
+                              RowHeight="29"
+                              HeadersVisibility="Column"
+                              Background="{DynamicResource BgSurfaceBrush}"
+                              BorderBrush="{DynamicResource BorderMainBrush}"
+                              BorderThickness="1">
+                        <DataGrid.GroupStyle>
+                            <GroupStyle>
+                                <GroupStyle.HeaderTemplate>
+                                    <DataTemplate>
+                                        <Border Background="#E2E8F0" Padding="8,4">
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="{Binding Name}" FontWeight="Bold" Foreground="#0F172A" FontSize="12"/>
+                                                <TextBlock Text="  —  Items: " Foreground="#475569" FontSize="11.5"/>
+                                                <TextBlock Text="{Binding ItemCount}" FontWeight="SemiBold" Foreground="#1E40AF" FontSize="11.5"/>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </GroupStyle.HeaderTemplate>
+                            </GroupStyle>
+                        </DataGrid.GroupStyle>
+                        <DataGrid.Columns>
+                            <DataGridCheckBoxColumn Header="Sel" Binding="{Binding IsSelected, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="42"/>
+                            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" IsReadOnly="True" Width="95"/>
+                            <DataGridTextColumn Header="Rule ID" Binding="{Binding RuleId}" IsReadOnly="True" Width="74"/>
+                            <DataGridTextColumn Header="Element ID" Binding="{Binding ElementId}" IsReadOnly="True" Width="92"/>
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" IsReadOnly="True" Width="125"/>
+                            <DataGridTextColumn Header="Family" Binding="{Binding Family}" IsReadOnly="True" Width="140"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" IsReadOnly="True" Width="135"/>
+                            <DataGridTextColumn Header="Host ID" Binding="{Binding HostId}" IsReadOnly="True" Width="88"/>
+                            <DataGridTextColumn Header="Host Category" Binding="{Binding HostCategory}" IsReadOnly="True" Width="120"/>
+                            <DataGridTextColumn Header="Description" Binding="{Binding Description}" IsReadOnly="True" Width="290"/>
+                            <DataGridTextColumn Header="Suggested Action" Binding="{Binding SuggestedAction}" IsReadOnly="True" Width="250"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+
+                <!-- ========================================================== -->
+                <!-- VIEW 2: RELATIONSHIP TREE                                  -->
+                <!-- ========================================================== -->
+                <Grid x:Name="RelationshipTreeViewPanel" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Tree Search & Toolbar -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,8">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.8*"/>
+                                <ColumnDefinition Width="10"/>
+                                <ColumnDefinition Width="1.0*"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="12"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="Search ID, Category, Family, or Type" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <TextBox x:Name="TreeSearchBox" Height="28" Padding="7,0" VerticalContentAlignment="Center" FontSize="12"/>
+                            </StackPanel>
+                            <StackPanel Grid.Column="2">
+                                <TextBlock Text="Filter Category" FontSize="10.5" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                <ComboBox x:Name="TreeCategoryCombo" Height="28" FontSize="12" VerticalContentAlignment="Center"/>
+                            </StackPanel>
+                            <CheckBox x:Name="TreeDirectOnlyCheckBox"
+                                      Grid.Column="4"
+                                      Content="Direct Host Relationships Only"
+                                      VerticalAlignment="Bottom"
+                                      Margin="0,0,0,5"
+                                      FontSize="12"
+                                      Foreground="{DynamicResource TextSecondaryBrush}"/>
+                            <StackPanel Grid.Column="6" Orientation="Horizontal" VerticalAlignment="Bottom">
+                                <Button x:Name="TreeExpandAllButton" Content="Expand All" Height="28" Padding="10,0" Margin="0,0,6,0" FontSize="11.5" Cursor="Hand"/>
+                                <Button x:Name="TreeCollapseAllButton" Content="Collapse All" Height="28" Padding="10,0" FontSize="11.5" Cursor="Hand"/>
+                            </StackPanel>
+                        </Grid>
+                    </Border>
+
+                    <!-- TreeView + Node Inspector Split -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.75*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="1.0*" MinWidth="310"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource BgSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderMainBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="6">
+                            <TreeView x:Name="RelationshipTreeControl"
+                                      ItemTemplate="{StaticResource RelationshipTreeItemTemplate}"
+                                      BorderThickness="0"
+                                      Background="Transparent"
+                                      VirtualizingStackPanel.IsVirtualizing="True"
+                                      VirtualizingStackPanel.VirtualizationMode="Recycling">
+                                <TreeView.ItemContainerStyle>
+                                    <Style TargetType="{x:Type TreeViewItem}">
+                                        <Setter Property="IsExpanded" Value="{Binding IsExpanded, Mode=TwoWay}"/>
+                                    </Style>
+                                </TreeView.ItemContainerStyle>
+                            </TreeView>
+                        </Border>
+
+                        <!-- Selected Node Inspector & Parent/Child Navigation -->
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource BgSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderMainBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="14">
+                            <StackPanel>
+                                <TextBlock Text="SELECTED NODE DETAILS"
+                                           FontSize="11"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,0,0,8"/>
+                                <TextBlock x:Name="NodeDetailTitleText"
+                                           Text="Select a Host or Hosted node in the tree"
+                                           FontSize="14"
+                                           FontWeight="Bold"
+                                           TextWrapping="Wrap"
+                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                           Margin="0,0,0,10"/>
+
+                                <Grid Margin="0,0,0,12">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="120"/>
+                                        <ColumnDefinition Width="*"/>
+                                    </Grid.ColumnDefinitions>
+                                    <Grid.RowDefinitions>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                        <RowDefinition Height="24"/>
+                                    </Grid.RowDefinitions>
+
+                                    <TextBlock Grid.Row="0" Grid.Column="0" Text="Element ID:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeIdText" Grid.Row="0" Grid.Column="1" Text="-" FontWeight="Bold"/>
+
+                                    <TextBlock Grid.Row="1" Grid.Column="0" Text="Category:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeCategoryText" Grid.Row="1" Grid.Column="1" Text="-"/>
+
+                                    <TextBlock Grid.Row="2" Grid.Column="0" Text="Family:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeFamilyText" Grid.Row="2" Grid.Column="1" Text="-" TextTrimming="CharacterEllipsis"/>
+
+                                    <TextBlock Grid.Row="3" Grid.Column="0" Text="Type:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeTypeText" Grid.Row="3" Grid.Column="1" Text="-" TextTrimming="CharacterEllipsis"/>
+
+                                    <TextBlock Grid.Row="4" Grid.Column="0" Text="Level:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeLevelText" Grid.Row="4" Grid.Column="1" Text="-"/>
+
+                                    <TextBlock Grid.Row="5" Grid.Column="0" Text="Relationship:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeRelationText" Grid.Row="5" Grid.Column="1" Text="-"/>
+
+                                    <TextBlock Grid.Row="6" Grid.Column="0" Text="Hosting Mode:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeHostingReqText" Grid.Row="6" Grid.Column="1" Text="-"/>
+
+                                    <TextBlock Grid.Row="7" Grid.Column="0" Text="Child Count:" FontWeight="SemiBold" Foreground="{DynamicResource TextMutedBrush}"/>
+                                    <TextBlock x:Name="NodeChildrenCountText" Grid.Row="7" Grid.Column="1" Text="-"/>
+                                </Grid>
+
+                                <TextBlock Text="REVIT &amp; HIERARCHY NAVIGATION"
+                                           FontSize="10.5"
+                                           FontWeight="Bold"
+                                           Foreground="{DynamicResource TextMutedBrush}"
+                                           Margin="0,4,0,6"/>
+                                <Button x:Name="TreeSelectInRevitButton" Content="Select Element in Revit" Height="31" Margin="0,0,0,6" Background="#1D4ED8" Foreground="White" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button x:Name="TreeZoomInRevitButton" Content="Zoom to Element in Revit" Height="31" Margin="0,0,0,6" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button x:Name="TreeSelectParentButton" Content="Navigate &amp; Highlight Parent Host" Height="30" Margin="0,0,0,6" Cursor="Hand"/>
+                                <Button x:Name="TreeSelectChildrenButton" Content="Highlight All Hosted Children in Revit" Height="30" Margin="0,0,0,6" Cursor="Hand"/>
+                                <Button x:Name="TreeCopyIdButton" Content="Copy Element ID" Height="28" Cursor="Hand"/>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+                </Grid>
+
+                <!-- ========================================================== -->
+                <!-- VIEW 3: HOST VALIDATION & CONFIGURABLE RULES               -->
+                <!-- ========================================================== -->
+                <Grid x:Name="ValidationViewPanel" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="245"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Top: Rule Configuration & Expected Host Matrix -->
+                    <Grid Grid.Row="0">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="1.25*"/>
+                            <ColumnDefinition Width="10"/>
+                            <ColumnDefinition Width="1.0*"/>
+                        </Grid.ColumnDefinitions>
+
+                        <Border Grid.Column="0"
+                                Background="{DynamicResource BgSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderMainBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                </Grid.RowDefinitions>
+                                <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                    <TextBlock Text="Validation Rules (Checks 01–07)" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                        <Button x:Name="RevalidateRulesButton" Content="Apply &amp; Re-Validate" Height="26" Padding="10,0" Margin="0,0,6,0" Background="#1D4ED8" Foreground="White" FontWeight="SemiBold" FontSize="11.5" Cursor="Hand"/>
+                                        <Button x:Name="SaveRulesConfigButton" Content="Save Config" Height="26" Padding="10,0" FontSize="11.5" Cursor="Hand"/>
+                                    </StackPanel>
+                                </DockPanel>
+                                <DataGrid x:Name="ValidationRulesConfigGrid"
+                                          Grid.Row="1"
+                                          AutoGenerateColumns="False"
+                                          CanUserAddRows="False"
+                                          RowHeight="27"
+                                          HeadersVisibility="Column">
+                                    <DataGrid.Columns>
+                                        <DataGridCheckBoxColumn Header="On" Binding="{Binding IsEnabled, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="40"/>
+                                        <DataGridTextColumn Header="Rule" Binding="{Binding RuleId}" IsReadOnly="True" Width="68"/>
+                                        <DataGridTextColumn Header="Check Name" Binding="{Binding Name}" IsReadOnly="True" Width="175"/>
+                                        <DataGridTextColumn Header="Severity (Error/Warning/Information/Not Evaluated)" Binding="{Binding Severity, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="145"/>
+                                        <DataGridTextColumn Header="Rule Description" Binding="{Binding Description}" IsReadOnly="True" Width="320"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                            </Grid>
+                        </Border>
+
+                        <Border Grid.Column="2"
+                                Background="{DynamicResource BgSurfaceBrush}"
+                                BorderBrush="{DynamicResource BorderMainBrush}"
+                                BorderThickness="1"
+                                CornerRadius="6"
+                                Padding="10">
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <TextBlock Grid.Row="0" Text="Expected Host Categories (CHK-03)" FontWeight="Bold" FontSize="13" Margin="0,0,0,6"/>
+                                <DataGrid x:Name="ExpectedHostsGrid"
+                                          Grid.Row="1"
+                                          AutoGenerateColumns="False"
+                                          CanUserAddRows="False"
+                                          RowHeight="26"
+                                          HeadersVisibility="Column"
+                                          Margin="0,0,0,6">
+                                    <DataGrid.Columns>
+                                        <DataGridTextColumn Header="Hosted Category" Binding="{Binding CategoryName}" IsReadOnly="True" Width="145"/>
+                                        <DataGridTextColumn Header="Allowed Host Categories (comma-separated)" Binding="{Binding AllowedHostsText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="*"/>
+                                    </DataGrid.Columns>
+                                </DataGrid>
+                                <Grid Grid.Row="2">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="130"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="6"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <TextBox x:Name="NewRuleCatTextBox" Grid.Column="0" Height="25" ToolTip="Hosted Category (e.g. Doors)" Padding="5,0" VerticalContentAlignment="Center"/>
+                                    <TextBox x:Name="NewRuleHostsTextBox" Grid.Column="2" Height="25" ToolTip="Allowed Hosts (e.g. Walls, Curtain Panels)" Padding="5,0" VerticalContentAlignment="Center"/>
+                                    <Button x:Name="AddExpectedHostRuleButton" Grid.Column="4" Content="Set Rule" Height="25" Padding="8,0" FontSize="11" Cursor="Hand"/>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </Grid>
+
+                    <!-- Bottom: Validation Findings -->
+                    <Border Grid.Row="2"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <TextBlock Text="Filter Findings:" VerticalAlignment="Center" FontWeight="SemiBold" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="ValSearchBox" Width="220" Height="26" Padding="6,0" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="ValRuleFilterCombo" Width="120" Height="26" VerticalContentAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                    <Button x:Name="ValSelectRevitButton" Content="Select in Revit" Height="26" Padding="10,0" Margin="0,0,5,0" Cursor="Hand"/>
+                                    <Button x:Name="ValZoomRevitButton" Content="Zoom to Element" Height="26" Padding="10,0" Margin="0,0,5,0" Cursor="Hand"/>
+                                    <Button x:Name="ValIgnoreElementButton" Content="Ignore Element ID" Height="26" Padding="10,0" Cursor="Hand"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DataGrid x:Name="ValidationFindingsGrid"
+                                      Grid.Row="1"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      IsReadOnly="True"
+                                      RowHeight="28"
+                                      HeadersVisibility="Column">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Rule ID" Binding="{Binding RuleId}" Width="72"/>
+                                    <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="95"/>
+                                    <DataGridTextColumn Header="Element ID" Binding="{Binding ElementId}" Width="90"/>
+                                    <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="125"/>
+                                    <DataGridTextColumn Header="Family" Binding="{Binding Family}" Width="140"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="135"/>
+                                    <DataGridTextColumn Header="Host ID" Binding="{Binding HostId}" Width="88"/>
+                                    <DataGridTextColumn Header="Host Category" Binding="{Binding HostCategory}" Width="120"/>
+                                    <DataGridTextColumn Header="Issue Description" Binding="{Binding Description}" Width="300"/>
+                                    <DataGridTextColumn Header="Suggested Action" Binding="{Binding SuggestedAction}" Width="240"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ========================================================== -->
+                <!-- VIEW 4: ORPHANED HOSTED ELEMENT DETECTION                  -->
+                <!-- ========================================================== -->
+                <Grid x:Name="OrphanViewPanel" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <Border Grid.Row="0"
+                            Background="#EFF6FF"
+                            BorderBrush="#BFDBFE"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,7"
+                            Margin="0,0,0,8">
+                        <TextBlock Text="Evidence-Based Orphan Detection: Legitimate Level-Based, Work-Plane-Based, and standalone Unhosted families are NOT flagged as errors when FamilyInstance.Host is None. Severity is assigned strictly from FamilyPlacementType, FAMILY_HOSTING_BEHAVIOR, HostFace, and '&lt;not associated&gt;' parameter evidence."
+                                   FontSize="11.5"
+                                   Foreground="#1E3A8A"
+                                   TextWrapping="Wrap"/>
+                    </Border>
+
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,8">
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                <TextBlock Text="Search Family/Type/ID:" VerticalAlignment="Center" FontSize="11.5" Margin="0,0,6,0"/>
+                                <TextBox x:Name="OrphanSearchBox" Width="210" Height="27" Padding="6,0" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="Category:" VerticalAlignment="Center" FontSize="11.5" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="OrphanCategoryCombo" Width="150" Height="27" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                                <TextBlock Text="Severity:" VerticalAlignment="Center" FontSize="11.5" Margin="0,0,6,0"/>
+                                <ComboBox x:Name="OrphanSeverityCombo" Width="130" Height="27" VerticalContentAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                <Button x:Name="OrphanSelectRevitButton" Content="Select in Revit" Height="27" Padding="10,0" Margin="0,0,6,0" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button x:Name="OrphanZoomRevitButton" Content="Zoom to Element" Height="27" Padding="10,0" Margin="0,0,6,0" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button x:Name="OrphanCopyIdButton" Content="Copy ID" Height="27" Padding="10,0" Cursor="Hand"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <DataGrid x:Name="OrphanDataGrid"
+                              Grid.Row="2"
+                              AutoGenerateColumns="False"
+                              CanUserAddRows="False"
+                              IsReadOnly="True"
+                              SelectionMode="Extended"
+                              RowHeight="29"
+                              HeadersVisibility="Column"
+                              Background="{DynamicResource BgSurfaceBrush}"
+                              BorderBrush="{DynamicResource BorderMainBrush}"
+                              BorderThickness="1">
+                        <DataGrid.Columns>
+                            <DataGridTextColumn Header="Severity" Binding="{Binding Severity}" Width="95"/>
+                            <DataGridTextColumn Header="Orphan Status" Binding="{Binding OrphanStatus}" Width="195"/>
+                            <DataGridTextColumn Header="Element ID" Binding="{Binding ElementId}" Width="90"/>
+                            <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="125"/>
+                            <DataGridTextColumn Header="Family" Binding="{Binding Family}" Width="145"/>
+                            <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="135"/>
+                            <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="105"/>
+                            <DataGridTextColumn Header="Placement Type" Binding="{Binding PlacementType}" Width="135"/>
+                            <DataGridTextColumn Header="Hosting Behavior" Binding="{Binding HostingBehavior}" Width="130"/>
+                            <DataGridTextColumn Header="API Evidence" Binding="{Binding Evidence}" Width="280"/>
+                            <DataGridTextColumn Header="Suggested Action" Binding="{Binding SuggestedAction}" Width="240"/>
+                        </DataGrid.Columns>
+                    </DataGrid>
+                </Grid>
+
+                <!-- ========================================================== -->
+                <!-- VIEW 5: HOST CONSISTENCY CHECK                             -->
+                <!-- ========================================================== -->
+                <Grid x:Name="ConsistencyViewPanel" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="0.8*"/>
+                        <RowDefinition Height="8"/>
+                        <RowDefinition Height="1.2*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Criteria Bar -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10,8"
+                            Margin="0,0,0,8">
+                        <DockPanel>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" DockPanel.Dock="Left">
+                                <TextBlock Text="Comparison Criteria:" FontWeight="Bold" FontSize="12" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="ConsByCatCheck" Content="Same Category" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="ConsByFamilyCheck" Content="Same Family" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="ConsByTypeCheck" Content="Same Type" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="ConsByLevelCheck" Content="Same Level" IsChecked="False" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="ConsByGroupCheck" Content="Same Model Group" IsChecked="False" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                                <CheckBox x:Name="ConsFlagMissingCheck" Content="Flag Missing Host" IsChecked="True" Margin="0,0,10,0" VerticalAlignment="Center"/>
+                            </StackPanel>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                <Button x:Name="ConsApplyCriteriaButton" Content="Update Comparison" Height="27" Padding="10,0" Margin="0,0,6,0" Background="#1D4ED8" Foreground="White" FontWeight="SemiBold" Cursor="Hand"/>
+                                <Button x:Name="ConsResetExceptionsButton" Content="Reset Ignored Exceptions" Height="27" Padding="10,0" Cursor="Hand"/>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+
+                    <!-- Peer Group Summary Grid -->
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <TextBlock Grid.Row="0" Text="Peer Group Hosting Summary (Click a group to filter table below)" FontWeight="Bold" FontSize="12.5" Margin="2,0,0,5"/>
+                            <DataGrid x:Name="ConsistencyGroupsGrid"
+                                      Grid.Row="1"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      IsReadOnly="True"
+                                      RowHeight="27"
+                                      HeadersVisibility="Column">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Peer Group" Binding="{Binding GroupLabel}" Width="260"/>
+                                    <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="130"/>
+                                    <DataGridTextColumn Header="Family" Binding="{Binding Family}" Width="150"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="140"/>
+                                    <DataGridTextColumn Header="Instances" Binding="{Binding TotalCount}" Width="80"/>
+                                    <DataGridTextColumn Header="Dominant Host" Binding="{Binding DominantHostCategory}" Width="130"/>
+                                    <DataGridTextColumn Header="Inconsistent" Binding="{Binding InconsistentCount}" Width="95"/>
+                                    <DataGridTextColumn Header="Host Distribution" Binding="{Binding HostDistribution}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+
+                    <!-- Detailed Comparison Table -->
+                    <Border Grid.Row="3"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="8">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                                    <TextBlock Text="Filter:" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                    <TextBox x:Name="ConsSearchBox" Width="200" Height="26" Padding="6,0" VerticalContentAlignment="Center" Margin="0,0,8,0"/>
+                                    <ComboBox x:Name="ConsStatusCombo" Width="140" Height="26" VerticalContentAlignment="Center" Margin="0,0,10,0"/>
+                                    <CheckBox x:Name="ConsOnlyOutliersCheck" Content="Show Inconsistencies Only" VerticalAlignment="Center"/>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                    <Button x:Name="ConsIgnorePatternButton" Content="Ignore Known Pattern" Height="26" Padding="9,0" Margin="0,0,5,0" ToolTip="Ignore this Category/Family/Type -> Host Category combination across project" Cursor="Hand"/>
+                                    <Button x:Name="ConsSelectRevitButton" Content="Select in Revit" Height="26" Padding="9,0" Margin="0,0,5,0" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" Cursor="Hand"/>
+                                    <Button x:Name="ConsZoomRevitButton" Content="Zoom to Element" Height="26" Padding="9,0" Background="#EFF6FF" BorderBrush="#93C5FD" Foreground="#1D4ED8" FontWeight="SemiBold" Cursor="Hand"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DataGrid x:Name="ConsistencyDetailsGrid"
+                                      Grid.Row="1"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      IsReadOnly="True"
+                                      SelectionMode="Extended"
+                                      RowHeight="28"
+                                      HeadersVisibility="Column">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Element ID" Binding="{Binding ElementId}" Width="92"/>
+                                    <DataGridTextColumn Header="Category" Binding="{Binding Category}" Width="125"/>
+                                    <DataGridTextColumn Header="Family" Binding="{Binding Family}" Width="150"/>
+                                    <DataGridTextColumn Header="Type" Binding="{Binding Type}" Width="140"/>
+                                    <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="105"/>
+                                    <DataGridTextColumn Header="Host ID" Binding="{Binding HostId}" Width="90"/>
+                                    <DataGridTextColumn Header="Host Category" Binding="{Binding HostCategory}" Width="125"/>
+                                    <DataGridTextColumn Header="Dominant Host" Binding="{Binding DominantHostCategory}" Width="125"/>
+                                    <DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="125"/>
+                                    <DataGridTextColumn Header="Comparison Notes" Binding="{Binding Notes}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+
+                <!-- ========================================================== -->
+                <!-- VIEW 6: REPORTS & SESSION LOGS                             -->
+                <!-- ========================================================== -->
+                <Grid x:Name="ReportsViewPanel" Visibility="Collapsed">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="*"/>
+                    </Grid.RowDefinitions>
+
+                    <!-- Export Controls Card -->
+                    <Border Grid.Row="0"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="14"
+                            Margin="0,0,0,10">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="1.4*"/>
+                                <ColumnDefinition Width="16"/>
+                                <ColumnDefinition Width="1.0*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <StackPanel Grid.Column="0">
+                                <TextBlock Text="QA/QC Report Export (Excel .XLSX &amp; .CSV)" FontSize="15" FontWeight="Bold" Margin="0,0,0,4"/>
+                                <TextBlock Text="Exports 4 standardized QA/QC sheets with Element IDs and Host IDs preserved strictly as text:" FontSize="12" Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,0,0,6"/>
+                                <TextBlock Text="• Sheet 1: Summary  |  Sheet 2: Relationship Data  |  Sheet 3: QA-QC Issues  |  Sheet 4: Host Consistency" FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,10"/>
+
+                                <CheckBox x:Name="ReportSelectedOnlyCheckBox"
+                                          Content="Export Checked / Selected Issues Only (from Overview Dashboard)"
+                                          FontSize="12"
+                                          Margin="0,0,0,10"/>
+
+                                <StackPanel Orientation="Horizontal">
+                                    <Button x:Name="ExportFullXlsxButton"
+                                            Content="Export 4-Sheet Excel Report (.xlsx)"
+                                            Height="34"
+                                            Padding="14,0"
+                                            Margin="0,0,10,0"
+                                            Background="#047857"
+                                            Foreground="White"
+                                            FontWeight="Bold"
+                                            Cursor="Hand"/>
+                                    <Button x:Name="ExportFullCsvButton"
+                                            Content="Export 4-Table CSV Bundle (.csv)"
+                                            Height="34"
+                                            Padding="14,0"
+                                            Background="#0F766E"
+                                            Foreground="White"
+                                            FontWeight="Bold"
+                                            Cursor="Hand"/>
+                                </StackPanel>
+                            </StackPanel>
+
+                            <Border Grid.Column="2"
+                                    Background="{DynamicResource BgSubtleBrush}"
+                                    BorderBrush="{DynamicResource BorderMainBrush}"
+                                    BorderThickness="1"
+                                    CornerRadius="6"
+                                    Padding="12">
+                                <StackPanel>
+                                    <TextBlock Text="Validation Rule Configuration Profile" FontWeight="Bold" FontSize="13" Margin="0,0,0,4"/>
+                                    <TextBlock Text="Share QA/QC expected Host rules and severity profiles across project teams via JSON." FontSize="11.5" Foreground="{DynamicResource TextMutedBrush}" TextWrapping="Wrap" Margin="0,0,0,10"/>
+                                    <StackPanel Orientation="Horizontal">
+                                        <Button x:Name="ExportConfigJsonButton" Content="Export Rules (.json)" Height="30" Padding="12,0" Margin="0,0,8,0" Cursor="Hand"/>
+                                        <Button x:Name="ImportConfigJsonButton" Content="Import Rules (.json)" Height="30" Padding="12,0" Cursor="Hand"/>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                    </Border>
+
+                    <!-- Centralized Session Log Viewer -->
+                    <Border Grid.Row="1"
+                            Background="{DynamicResource BgSurfaceBrush}"
+                            BorderBrush="{DynamicResource BorderMainBrush}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="10">
+                        <Grid>
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto"/>
+                                <RowDefinition Height="*"/>
+                            </Grid.RowDefinitions>
+                            <DockPanel Grid.Row="0" Margin="0,0,0,6">
+                                <TextBlock Text="Centralized QA/QC Session Log" FontWeight="Bold" FontSize="13" VerticalAlignment="Center"/>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" DockPanel.Dock="Right">
+                                    <Button x:Name="CopyLogButton" Content="Copy Log" Height="26" Padding="10,0" Margin="0,0,6,0" Cursor="Hand"/>
+                                    <Button x:Name="ClearLogButton" Content="Clear Log" Height="26" Padding="10,0" Cursor="Hand"/>
+                                </StackPanel>
+                            </DockPanel>
+                            <DataGrid x:Name="SessionLogGrid"
+                                      Grid.Row="1"
+                                      AutoGenerateColumns="False"
+                                      CanUserAddRows="False"
+                                      IsReadOnly="True"
+                                      RowHeight="26"
+                                      HeadersVisibility="Column">
+                                <DataGrid.Columns>
+                                    <DataGridTextColumn Header="Timestamp" Binding="{Binding Timestamp}" Width="145"/>
+                                    <DataGridTextColumn Header="Level" Binding="{Binding Level}" Width="85"/>
+                                    <DataGridTextColumn Header="Module" Binding="{Binding Category}" Width="110"/>
+                                    <DataGridTextColumn Header="Event Message" Binding="{Binding Message}" Width="380"/>
+                                    <DataGridTextColumn Header="Details" Binding="{Binding Details}" Width="*"/>
+                                </DataGrid.Columns>
+                            </DataGrid>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Grid>
+        </Grid>
+
+        <!-- ================================================================== -->
+        <!-- BOTTOM PANEL: PROGRESS, DOCUMENT, STATUS, ERROR INDICATOR          -->
+        <!-- ================================================================== -->
+        <Border Grid.Row="1"
+                Background="{DynamicResource BgSidebarBrush}"
+                BorderBrush="{DynamicResource BorderMainBrush}"
+                BorderThickness="0,1,0,0"
+                Padding="14,7">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="170"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="12"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <ProgressBar x:Name="AnalysisProgressBar"
+                             Grid.Column="0"
+                             Minimum="0"
+                             Maximum="100"
+                             Value="0"
+                             Height="14"
+                             VerticalAlignment="Center"/>
+
+                <Border Grid.Column="2"
+                        Background="{DynamicResource BgSubtleBrush}"
+                        BorderBrush="{DynamicResource BorderMainBrush}"
+                        BorderThickness="1"
+                        CornerRadius="4"
+                        Padding="8,2"
+                        VerticalAlignment="Center">
+                    <TextBlock x:Name="DocStatusText"
+                               Text="Document: -"
+                               FontSize="11.5"
+                               FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </Border>
+
+                <TextBlock x:Name="StatusMessageText"
+                           Grid.Column="4"
+                           Text="Ready."
+                           FontSize="12"
+                           VerticalAlignment="Center"
+                           TextTrimming="CharacterEllipsis"
+                           Foreground="{DynamicResource TextPrimaryBrush}"/>
+
+                <TextBlock x:Name="ErrorStatusText"
+                           Grid.Column="6"
+                           Text=""
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Foreground="#DC2626"
+                           VerticalAlignment="Center"
+                           MaxWidth="360"
+                           TextTrimming="CharacterEllipsis"/>
+            </Grid>
+        </Border>
+    </Grid>
+</Window>

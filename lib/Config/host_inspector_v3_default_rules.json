@@ -1,0 +1,142 @@
+{
+  "consistency_criteria": {
+    "flag_missing_host_in_hosted_group": true,
+    "group_by_category": true,
+    "group_by_family": true,
+    "group_by_level": false,
+    "group_by_model_group": false,
+    "group_by_type": true,
+    "min_group_size": 2
+  },
+  "expected_host_categories": {
+    "Air Terminals": [
+      "Ceilings",
+      "Ducts",
+      "Walls",
+      "Floors"
+    ],
+    "Communication Devices": [
+      "Walls",
+      "Ceilings",
+      "Floors"
+    ],
+    "Curtain Panels": [
+      "Walls",
+      "Curtain Systems",
+      "Roofs"
+    ],
+    "Curtain Wall Mullions": [
+      "Walls",
+      "Curtain Systems",
+      "Roofs"
+    ],
+    "Data Devices": [
+      "Walls",
+      "Floors",
+      "Ceilings",
+      "Casework",
+      "Furniture"
+    ],
+    "Doors": [
+      "Walls",
+      "Curtain Panels",
+      "Stacked Walls"
+    ],
+    "Electrical Fixtures": [
+      "Walls",
+      "Floors",
+      "Ceilings",
+      "Casework",
+      "Furniture",
+      "Generic Models"
+    ],
+    "Fire Alarm Devices": [
+      "Walls",
+      "Ceilings"
+    ],
+    "Lighting Devices": [
+      "Walls",
+      "Ceilings"
+    ],
+    "Lighting Fixtures": [
+      "Ceilings",
+      "Walls",
+      "Floors",
+      "Roofs",
+      "Generic Models",
+      "Structural Framing"
+    ],
+    "Nurse Call Devices": [
+      "Walls",
+      "Ceilings"
+    ],
+    "Plumbing Fixtures": [
+      "Walls",
+      "Floors",
+      "Casework",
+      "Generic Models"
+    ],
+    "Railings": [
+      "Stairs",
+      "Ramps",
+      "Floors",
+      "Walls",
+      "Roofs"
+    ],
+    "Security Devices": [
+      "Walls",
+      "Ceilings",
+      "Doors"
+    ],
+    "Sprinklers": [
+      "Ceilings",
+      "Pipes",
+      "Walls",
+      "Roofs",
+      "Floors"
+    ],
+    "Telephone Devices": [
+      "Walls",
+      "Floors",
+      "Casework"
+    ],
+    "Windows": [
+      "Walls",
+      "Roofs",
+      "Curtain Panels",
+      "Stacked Walls"
+    ]
+  },
+  "ignored_exception_keys": [],
+  "include_general_dependencies": true,
+  "rules": {
+    "CHK-01": {
+      "enabled": true,
+      "severity": "Error"
+    },
+    "CHK-02": {
+      "enabled": true,
+      "severity": "Error"
+    },
+    "CHK-03": {
+      "enabled": true,
+      "severity": "Warning"
+    },
+    "CHK-04": {
+      "enabled": true,
+      "severity": "Warning"
+    },
+    "CHK-05": {
+      "enabled": true,
+      "severity": "Information"
+    },
+    "CHK-06": {
+      "enabled": true,
+      "severity": "Warning"
+    },
+    "CHK-07": {
+      "enabled": true,
+      "severity": "Not Evaluated"
+    }
+  }
+}

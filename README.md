@@ -1,6 +1,16 @@
-# KTool — pyRevit Extension (`Batch Parameter Editor` & `Parameter Value Combiner`)
+# KTool — pyRevit Extension (`Host Inspector V3`, `Batch Parameter Editor` & `Parameter Value Combiner`)
 
-Custom **pyRevit** extension for **Autodesk Revit 2022–2024+**, featuring modular MVVM parameter management tools under `KTool.tab\Analysis.panel`.
+Custom **pyRevit** extension for **Autodesk Revit 2022–2024+**, featuring modular MVVM BIM QA/QC and parameter management tools under `KTool.tab\Analysis.panel`.
+
+---
+
+## 0. Overview — Host Inspector V3 (`HostInspector.pushbutton`)
+
+**Host Inspector V3 — BIM Relationship QA/QC** analyzes Host–Hosted relationships in **Autodesk Revit 2024**, distinguishes direct physical Hosts from datum/general dependencies, executes configurable QA/QC checks (`CHK-01`–`CHK-07`), detects orphaned hosted elements without false positives on level/work-plane families, compares peer-group Host consistency, and exports 4-sheet `.xlsx` and `.csv` QA/QC reports.
+
+- **Ribbon Location**: `KTool.tab\Analysis.panel\HostInspector.pushbutton` (`Host Inspector`)
+- **Shared Library**: `KTool\lib` (`Models`, `Service`, `Utils`, `ViewModels`, `UI`, `Config`)
+- **Full Technical Documentation, Installation Guide & Testing Report**: See [docs/HOST_INSPECTOR_V3.md](docs/HOST_INSPECTOR_V3.md)
 
 ---
 
