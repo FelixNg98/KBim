@@ -1,0 +1,236 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Select Host"
+        Height="480"
+        Width="780"
+        MinHeight="360"
+        MinWidth="620"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        Background="#F4F6F9"
+        FontFamily="Segoe UI">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Select Host"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           Foreground="#1E293B"/>
+                <TextBlock Text="Inspect selected elements and select their host elements in Revit"
+                           FontSize="12.5"
+                           Foreground="#64748B"
+                           Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <Button x:Name="RefreshButton"
+                    Grid.Column="1"
+                    Content="Refresh Selection"
+                    VerticalAlignment="Center"
+                    Height="34"
+                    Padding="14,0"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    Foreground="#334155"
+                    FontSize="12.5"
+                    FontWeight="SemiBold"
+                    Cursor="Hand"/>
+        </Grid>
+
+        <!-- Summary Bar -->
+        <Border Grid.Row="1"
+                Background="White"
+                BorderBrush="#DCE2E9"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,9"
+                Margin="0,0,0,12">
+            <TextBlock x:Name="SummaryText"
+                       Text="Selected: 0 element(s) | Hosts found: 0"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="#334155"/>
+        </Border>
+
+        <!-- Host Results Table -->
+        <Border Grid.Row="2"
+                Background="White"
+                BorderBrush="#DCE2E9"
+                BorderThickness="1"
+                CornerRadius="6"
+                ClipToBounds="True">
+            <Grid>
+                <DataGrid x:Name="HostGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserReorderColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="#EEF2F6"
+                          Background="White"
+                          RowBackground="White"
+                          AlternatingRowBackground="#FAFBFD"
+                          BorderThickness="0"
+                          SelectionMode="Extended"
+                          SelectionUnit="FullRow"
+                          RowHeight="36"
+                          ColumnHeaderHeight="36"
+                          FontSize="12.5">
+
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Element"
+                                            Binding="{Binding ElementName}"
+                                            Width="1.2*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="10,0"/>
+                                    <Setter Property="Foreground" Value="#1E293B"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Element ID"
+                                            Binding="{Binding ElementIdDisplay}"
+                                            Width="90">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#64748B"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Host"
+                                            Binding="{Binding HostName}"
+                                            Width="1.2*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="10,0"/>
+                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Host Category"
+                                            Binding="{Binding HostCategory}"
+                                            Width="125">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#475569"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Host ID"
+                                            Binding="{Binding HostIdDisplay}"
+                                            Width="90">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#64748B"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTemplateColumn Header="Action"
+                                                Width="108"
+                                                CanUserSort="False">
+                            <DataGridTemplateColumn.CellTemplate>
+                                <DataTemplate>
+                                    <Button Content="Select Host"
+                                            Tag="SelectHostRow"
+                                            IsEnabled="{Binding HasHost}"
+                                            Height="26"
+                                            Margin="6,0"
+                                            Padding="8,0"
+                                            Background="#EFF6FF"
+                                            BorderBrush="#BFDBFE"
+                                            Foreground="#1D4ED8"
+                                            FontSize="12"
+                                            FontWeight="SemiBold"
+                                            Cursor="Hand"/>
+                                </DataTemplate>
+                            </DataGridTemplateColumn.CellTemplate>
+                        </DataGridTemplateColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock x:Name="EmptyStateText"
+                           Text="No elements selected in Revit. Select elements and click Refresh Selection."
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="13"
+                           Foreground="#94A3B8"
+                           Visibility="Collapsed"/>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="3" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="StatusText"
+                       Grid.Column="0"
+                       Text="Ready"
+                       VerticalAlignment="Center"
+                       FontSize="12.5"
+                       Foreground="#475569"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,0,12,0"/>
+
+            <Button x:Name="SelectAllHostsButton"
+                    Grid.Column="1"
+                    Content="Select All Hosts"
+                    Height="36"
+                    Padding="16,0"
+                    Margin="0,0,10,0"
+                    Background="#2563EB"
+                    BorderBrush="#1D4ED8"
+                    Foreground="White"
+                    FontSize="13"
+                    FontWeight="SemiBold"
+                    Cursor="Hand"/>
+
+            <Button x:Name="CloseButton"
+                    Grid.Column="2"
+                    Content="Close"
+                    IsCancel="True"
+                    Width="90"
+                    Height="36"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    Foreground="#334155"
+                    FontSize="13"
+                    Cursor="Hand"/>
+        </Grid>
+    </Grid>
+</Window>
