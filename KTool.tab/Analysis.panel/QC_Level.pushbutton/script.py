@@ -32,6 +32,9 @@ _ensure_lib_path()
 
 import clr
 clr.AddReference('System')
+clr.AddReference('PresentationCore')
+clr.AddReference('PresentationFramework')
+clr.AddReference('WindowsBase')
 from System.Collections.Generic import List
 from System.Collections.ObjectModel import ObservableCollection
 from System.Windows import Visibility
