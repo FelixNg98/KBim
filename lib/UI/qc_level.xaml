@@ -1,0 +1,289 @@
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Check Levels (QC)"
+        Height="560"
+        Width="880"
+        MinHeight="420"
+        MinWidth="700"
+        WindowStartupLocation="CenterScreen"
+        ResizeMode="CanResize"
+        Background="#F4F6F9"
+        FontFamily="Segoe UI">
+
+    <Grid Margin="18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+
+        <!-- Header -->
+        <Grid Grid.Row="0" Margin="0,0,0,12">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Check Levels (QC)"
+                           FontSize="20"
+                           FontWeight="Bold"
+                           Foreground="#1E293B"/>
+                <TextBlock x:Name="SubtitleText"
+                           Text="Active 3D View: -"
+                           FontSize="12.5"
+                           Foreground="#64748B"
+                           Margin="0,2,0,0"/>
+            </StackPanel>
+
+            <Button x:Name="RescanButton"
+                    Grid.Column="1"
+                    Content="Rescan View"
+                    VerticalAlignment="Center"
+                    Height="34"
+                    Padding="14,0"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    Foreground="#334155"
+                    FontSize="12.5"
+                    FontWeight="SemiBold"
+                    Cursor="Hand"/>
+        </Grid>
+
+        <!-- Summary Bar -->
+        <Border Grid.Row="1"
+                Background="White"
+                BorderBrush="#DCE2E9"
+                BorderThickness="1"
+                CornerRadius="6"
+                Padding="12,9"
+                Margin="0,0,0,10">
+            <TextBlock x:Name="SummaryText"
+                       Text="Checked: 0 | Mismatched: 0 | Categories: 0"
+                       FontSize="12.5"
+                       FontWeight="SemiBold"
+                       Foreground="#334155"/>
+        </Border>
+
+        <!-- Filter Bar -->
+        <Grid Grid.Row="2" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="190"/>
+                <ColumnDefinition Width="190"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <ComboBox x:Name="CategoryFilterCombo"
+                      Grid.Column="0"
+                      Height="32"
+                      Margin="0,0,8,0"
+                      VerticalContentAlignment="Center"
+                      FontSize="12.5"/>
+
+            <ComboBox x:Name="LevelFilterCombo"
+                      Grid.Column="1"
+                      Height="32"
+                      Margin="0,0,8,0"
+                      VerticalContentAlignment="Center"
+                      FontSize="12.5"/>
+
+            <TextBox x:Name="SearchBox"
+                     Grid.Column="2"
+                     Height="32"
+                     Padding="8,0"
+                     Margin="0,0,8,0"
+                     VerticalContentAlignment="Center"
+                     FontSize="12.5"
+                     ToolTip="Search by family, type, category, level, or ID"/>
+
+            <Button x:Name="ClearFiltersButton"
+                    Grid.Column="3"
+                    Content="Clear"
+                    Height="32"
+                    Padding="12,0"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    Foreground="#475569"
+                    FontSize="12"
+                    Cursor="Hand"/>
+        </Grid>
+
+        <!-- Mismatched Elements Table -->
+        <Border Grid.Row="3"
+                Background="White"
+                BorderBrush="#DCE2E9"
+                BorderThickness="1"
+                CornerRadius="6"
+                ClipToBounds="True">
+            <Grid>
+                <DataGrid x:Name="MismatchedGrid"
+                          AutoGenerateColumns="False"
+                          CanUserAddRows="False"
+                          CanUserDeleteRows="False"
+                          CanUserReorderColumns="False"
+                          IsReadOnly="True"
+                          HeadersVisibility="Column"
+                          GridLinesVisibility="Horizontal"
+                          HorizontalGridLinesBrush="#EEF2F6"
+                          Background="White"
+                          RowBackground="White"
+                          AlternatingRowBackground="#FAFBFD"
+                          BorderThickness="0"
+                          SelectionMode="Extended"
+                          SelectionUnit="FullRow"
+                          RowHeight="32"
+                          ColumnHeaderHeight="34"
+                          FontSize="12.5">
+
+                    <DataGrid.Columns>
+                        <DataGridTextColumn Header="Category"
+                                            Binding="{Binding CategoryName}"
+                                            Width="140">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#334155"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Family / Type"
+                                            Binding="{Binding ElementName}"
+                                            Width="1.4*">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#0F172A"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="ID"
+                                            Binding="{Binding ElementIdDisplay}"
+                                            Width="85">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#64748B"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Current Level"
+                                            Binding="{Binding CurrentLevelName}"
+                                            Width="130">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#B91C1C"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Expected Level"
+                                            Binding="{Binding ExpectedLevelName}"
+                                            Width="130">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#15803D"/>
+                                    <Setter Property="FontWeight" Value="SemiBold"/>
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+
+                        <DataGridTextColumn Header="Centroid Z"
+                                            Binding="{Binding CentroidZDisplay}"
+                                            Width="85">
+                            <DataGridTextColumn.ElementStyle>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="VerticalAlignment" Value="Center"/>
+                                    <Setter Property="Margin" Value="8,0"/>
+                                    <Setter Property="Foreground" Value="#64748B"/>
+                                </Style>
+                            </DataGridTextColumn.ElementStyle>
+                        </DataGridTextColumn>
+                    </DataGrid.Columns>
+                </DataGrid>
+
+                <TextBlock x:Name="EmptyStateText"
+                           Text="No mismatched elements found."
+                           HorizontalAlignment="Center"
+                           VerticalAlignment="Center"
+                           FontSize="13"
+                           Foreground="#64748B"
+                           Visibility="Collapsed"/>
+            </Grid>
+        </Border>
+
+        <!-- Footer -->
+        <Grid Grid.Row="4" Margin="0,14,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <TextBlock x:Name="StatusText"
+                       Grid.Column="0"
+                       Text="Ready"
+                       VerticalAlignment="Center"
+                       FontSize="12.5"
+                       Foreground="#475569"
+                       TextTrimming="CharacterEllipsis"
+                       Margin="0,0,12,0"/>
+
+            <Button x:Name="SelectSelectedButton"
+                    Grid.Column="1"
+                    Content="Select in Revit"
+                    Height="36"
+                    Padding="14,0"
+                    Margin="0,0,8,0"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    Foreground="#334155"
+                    FontSize="12.5"
+                    FontWeight="SemiBold"
+                    Cursor="Hand"/>
+
+            <Button x:Name="CreateQCButton"
+                    Grid.Column="2"
+                    Content="Update Comments &amp; QC Views"
+                    Height="36"
+                    Padding="16,0"
+                    Margin="0,0,8,0"
+                    Background="#2563EB"
+                    BorderBrush="#1D4ED8"
+                    Foreground="White"
+                    FontSize="12.5"
+                    FontWeight="SemiBold"
+                    Cursor="Hand"/>
+
+            <Button x:Name="CloseButton"
+                    Grid.Column="3"
+                    Content="Close"
+                    IsCancel="True"
+                    Width="84"
+                    Height="36"
+                    Background="White"
+                    BorderBrush="#CBD5E1"
+                    Foreground="#334155"
+                    FontSize="12.5"
+                    Cursor="Hand"/>
+        </Grid>
+    </Grid>
+</Window>

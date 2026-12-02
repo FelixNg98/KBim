@@ -1,441 +1,274 @@
 # -*- coding: utf-8 -*-
 
-__tittle__='Check Levels'
-__doc__="""Version = 1.1
-Date = 02.22.2026
+__title__ = 'Check Levels'
+__doc__ = """Version = 1.2
+Date = 02.12.2026
 Author: Mateo Lopez"""
 
-__author__          ='Mateo Lopez'
-__helpurl__         ='https://www.linkedin.com/in/mateo-lopez/'
-__min_revit_ver__   = 2022
-__max_revit_ver__   = 2026
-__highlight__       = 'new'
+__author__ = 'Mateo Lopez'
+__helpurl__ = 'https://www.linkedin.com/in/mateo-lopez/'
+__min_revit_ver__ = 2022
+__max_revit_ver__ = 2026
+__highlight__ = 'new'
 
-# ╦╔╦╗╔═╗╔═╗╦═╗╔╦╗╔═╗
-# ║║║║╠═╝║ ║╠╦╝ ║ ╚═╗
-# ╩╩ ╩╩  ╚═╝╩╚═ ╩ ╚═╝
-from Autodesk.Revit.DB import *
-from Autodesk.Revit.UI import *
+import os
+import sys
 
-#pyrevit
-from pyrevit import forms, revit, script
 
-# .NET Imports
+def _ensure_lib_path():
+    """Walk up from pushbutton directory and add KTool lib folder to sys.path."""
+    curr = os.path.dirname(os.path.abspath(__file__))
+    while curr and os.path.dirname(curr) != curr:
+        lib_candidate = os.path.join(curr, "lib")
+        if os.path.isdir(lib_candidate):
+            for p in (lib_candidate, curr):
+                if p not in sys.path:
+                    sys.path.insert(0, p)
+            break
+        curr = os.path.dirname(curr)
+
+
+_ensure_lib_path()
+
 import clr
 clr.AddReference('System')
 from System.Collections.Generic import List
+from System.Collections.ObjectModel import ObservableCollection
+from System.Windows import Visibility
 
-# ╦  ╦╔═╗╦═╗╦╔═╗╔╗ ╦  ╔═╗╔═╗
-# ╚╗╔╝╠═╣╠╦╝║╠═╣╠╩╗║  ║╣ ╚═╗
-#  ╚╝ ╩ ╩╩╚═╩╩ ╩╚═╝╩═╝╚═╝╚═╝
-
-doc     = __revit__.ActiveUIDocument.Document   #type: Document
-uidoc   = __revit__.ActiveUIDocument            #type: UIDocument
-app     = __revit__.Application                 # Application class
-output  = script.get_output()
-
-rvt_year     = int(app.VersionNumber)
-qc_name_key  = 'QC_ML_Check Levels'
-
-# ╔═╗╦ ╦╔╗╔╔═╗╔╦╗╦╔═╗╔╗╔╔═╗
-# ╠╣ ║ ║║║║║   ║ ║║ ║║║║╚═╗
-# ╚  ╚═╝╝╚╝╚═╝ ╩ ╩╚═╝╝╚╝╚═╝
-
-def get_level_id(elem):
-    level_params = [
-        BuiltInParameter.SCHEDULE_LEVEL_PARAM,
-        BuiltInParameter.LEVEL_PARAM,
-        BuiltInParameter.RBS_START_LEVEL_PARAM
-    ]
-
-    for bip in level_params:
-        p = elem.get_Parameter(bip)
-        if p and p.StorageType == StorageType.ElementId:
-            return p.AsElementId()
-    return None
-
-def chunk_list(lst, size):
-    for i in range(0, len(lst), size):
-        yield lst[i:i + size]
-
-# ╔═╗╦  ╔═╗╔═╗╔═╗╔═╗╔═╗
-# ║  ║  ╠═╣╚═╗╚═╗║╣ ╚═╗
-# ╚═╝╩═╝╩ ╩╚═╝╚═╝╚═╝╚═╝
-
-# ╔╦╗╔═╗╦╔╗╔
-# ║║║╠═╣║║║║
-# ╩ ╩╩ ╩╩╝╚╝
-# Get active view
-active_view = doc.ActiveView
-
-# Ensure is executed in a 3D view
-if not isinstance(active_view, View3D):
-    forms.alert(
-        'Please run this script from a 3D view.',
-        title='Invalid View',
-        warn_icon=True,
-        exitscript=True
-    )
-
-# Collect all elements in view
-all_elem = []
-collector = FilteredElementCollector(doc, active_view.Id)\
-    .WhereElementIsNotElementType()\
-    .ToElements()
-
-# Categories excluded — elements with Base/Top Level logic
-EXCLUDED_CATEGORIES = [
-    BuiltInCategory.OST_Walls,
-    BuiltInCategory.OST_StackedWalls,
-    BuiltInCategory.OST_Curtain_Systems,
-    BuiltInCategory.OST_CurtainWallPanels,
-    BuiltInCategory.OST_CurtainWallMullions,
-    BuiltInCategory.OST_Columns,
-    BuiltInCategory.OST_StructuralColumns,
-    BuiltInCategory.OST_StructuralFraming,
-    BuiltInCategory.OST_StructuralTruss,
-    BuiltInCategory.OST_Floors,
-    BuiltInCategory.OST_Roofs,
-    BuiltInCategory.OST_Stairs,
-    BuiltInCategory.OST_Ramps,
-    BuiltInCategory.OST_Planting,
-    BuiltInCategory.OST_Entourage,
-    BuiltInCategory.OST_Mass,
-    BuiltInCategory.OST_Parts,
-    BuiltInCategory.OST_Site,
-    BuiltInCategory.OST_GenericModel,
-    BuiltInCategory.OST_RailingSupport,
-    BuiltInCategory.OST_VerticalCirculation,
-]
-
-excluded_cat_ids = [ElementId(cat) for cat in EXCLUDED_CATEGORIES]
-
-# Filter accurate elements
-for elem in collector:
-    if elem.Category is None:
-        continue
-    # Skip elements inside groups
-    if elem.GroupId != ElementId.InvalidElementId:
-        continue
-    # Skip Model In-Place
-    if isinstance(elem, FamilyInstance) and elem.Symbol.Family.IsInPlace:
-        continue
-    # Skip excluded categories
-    if elem.Category.Id in excluded_cat_ids:
-        continue
-    # Only Model Categories
-    if elem.Category.CategoryType != CategoryType.Model:
-        continue
-    # Only Scheduleable Categories
-    if not elem.Category.AllowsBoundParameters:
-        continue
-    # Only Elements with Level parameter
-    if get_level_id(elem) is None:
-        continue
-    all_elem.append(elem)
-
-# Safety check
-if not all_elem:
-    forms.alert(
-        'No elements with level parameter found in active view.',
-        title='No elements found',
-        warn_icon=True,
-        exitscript=True
-    )
-
-# All levels
-all_levels = FilteredElementCollector(doc).OfCategory(BuiltInCategory.OST_Levels).WhereElementIsNotElementType().ToElements()
-if not all_levels:
-    forms.alert('No levels found in document.', exitscript=True)
-lvl_elev = [round(lvl.Elevation,2) for lvl in all_levels]
-min_lvl = all_levels[lvl_elev.index(min(lvl_elev))]
-
-#Compare levels and Z
-# ------------------------------------------------------------
-correct_lvl = {}
-
-for elem in all_elem:
-    elem_bb = elem.get_BoundingBox(None)
-    if elem_bb is None:
-        continue
-    max_bb = elem_bb.Max
-    min_bb = elem_bb.Min
-    centroid_bb = XYZ(
-        (max_bb.X + min_bb.X) / 2.0,
-        (max_bb.Y + min_bb.Y) / 2.0,
-        (max_bb.Z + min_bb.Z) / 2.0
-    )
-    elem_z = round(centroid_bb.Z,2)
-    # 1. level_elevation <= element_Z
-    valid_lvl = [(lvl, elev) for lvl, elev in zip(all_levels, lvl_elev) if elev <= elem_z]
-    # 2. If any valid level → pick the highest one
-    if valid_lvl:
-        assigned_lvl = max(valid_lvl, key=lambda x: x[1])[0]
-    else:
-        # 3. Else → lowest level
-        assigned_lvl = min_lvl
-    correct_lvl[elem.Id] = assigned_lvl
-
-#Ensure multi-category schedule doesn't exist
-# ------------------------------------------------------------
-sch_name = qc_name_key
-
-# Check if schedule already exists
-existing_sch = None
-existing_schedules  = FilteredElementCollector(doc).OfClass(ViewSchedule).ToElements()
-for v in existing_schedules:
-    if v.Name == sch_name:
-        existing_sch = v
-        break
-
-if existing_sch:
-    forms.alert(
-        '{} already exists.\nValues will be updated.'.format(sch_name),
-        title='Schedule Updated',
-    )
-
-# Compare actual level and correct level
-# ------------------------------------------------------------
-report = {}
-report_elems = []
-
-t = Transaction(doc, 'AUBIMAT: Check levels')
-t.Start()
+from Autodesk.Revit.DB import ElementId, View3D
+from pyrevit import forms
 
 try:
-    # Clear Comments on all elements of the categories
-    for elem in all_elem:
-        p_comments = elem.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
-        if p_comments and p_comments.AsString():
-            p_comments.Set('')
+    import UI as _UI_PKG
+    from Service.qc_level_logic import (
+        QC_NAME_KEY,
+        apply_qc_views_and_comments,
+        filter_mismatch_items,
+        scan_view_for_level_mismatches,
+    )
+except ImportError:
+    import lib.UI as _UI_PKG
+    from lib.Service.qc_level_logic import (
+        QC_NAME_KEY,
+        apply_qc_views_and_comments,
+        filter_mismatch_items,
+        scan_view_for_level_mismatches,
+    )
 
-    # Set Comments on incorrect elements
-    for elem in all_elem:
-        if elem.Id not in correct_lvl:
-            continue
-        lvl = correct_lvl[elem.Id]
-        lvl_id = lvl.Id
-        level_param_id = get_level_id(elem)
-        if level_param_id is None:
-            continue  # element has no level parameter; skip
-        if lvl_id != level_param_id:
-            report_elems.append(elem)
-            #Set correct level in comments
-            p_comments = elem.get_Parameter(BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS)
-            if p_comments:
-                p_comments.Set(lvl.Name)
-            # --------------------------------------------
-            # Data
-            cat_name = elem.Category.Name if elem.Category else '-'
-            lvl_name = lvl.Name
-            if cat_name not in report:
-                report[cat_name] = {}
-            if lvl_name not in report[cat_name]:
-                report[cat_name][lvl_name] = []
-            report[cat_name][lvl_name].append(elem)
 
-    # Only create schedule if it doesn't exist
-    if not existing_sch:
-        #Create multi-category schedule
-        # ------------------------------------------------------------
-        invalid_id = ElementId.InvalidElementId
-        multi_schedule = ViewSchedule.CreateSchedule(doc, invalid_id)
-        multi_schedule.Name = sch_name
+class QCLevelWindow(forms.WPFWindow):
+    """Simple WPF window for inspecting and acting on level mismatches."""
 
-        # Set Phase Filter to None
-        # ------------------------------------------------------------
-        phase_filter_param = multi_schedule.get_Parameter(BuiltInParameter.VIEW_PHASE_FILTER)
-        if phase_filter_param:
-            phase_filter_param.Set(ElementId.InvalidElementId)
+    def __init__(self, doc, uidoc, active_view):
+        xaml_path = os.path.join(
+            os.path.dirname(os.path.abspath(_UI_PKG.__file__)),
+            "qc_level.xaml",
+        )
+        forms.WPFWindow.__init__(self, xaml_path)
 
-        #Add schedule fields
-        # ------------------------------------------------------------
-        sched_def   = multi_schedule.Definition
-        schedulable = sched_def.GetSchedulableFields()
+        self.doc = doc
+        self.uidoc = uidoc
+        self.active_view = active_view
+        self._all_elem = []
+        self._all_mismatches = []
+        self._visible_items = ObservableCollection[object]()
+        self._is_updating_filters = False
 
-        # BIP map — language independent field identification
-        field_bip_map = [
-            (BuiltInParameter.ELEM_CATEGORY_PARAM,        'Category'),
-            (BuiltInParameter.ELEM_FAMILY_PARAM,           'Family'),
-            (BuiltInParameter.ELEM_TYPE_PARAM,             'Type'),
-            (BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS, 'Comments'),
-        ]
+        self.MismatchedGrid.ItemsSource = self._visible_items
+        self.SubtitleText.Text = u"Active 3D View: {}".format(active_view.Name)
 
-        field_category = None
-        field_comments = None
-
-        for bip, col_name in field_bip_map:
-            bip_id = ElementId(bip)
-            for f in schedulable:
-                if f.ParameterId == bip_id:
-                    added = sched_def.AddField(f)
-                    if bip == BuiltInParameter.ELEM_CATEGORY_PARAM:
-                        field_category = added
-                    elif bip == BuiltInParameter.ALL_MODEL_INSTANCE_COMMENTS:
-                        field_comments = added
-                    break
-
-        # Safety check — if fields were not found, abort
-        if field_category is None or field_comments is None:
-            raise Exception('Could not find required schedule fields.')
-
-        #Add schedule filter
-        # ------------------------------------------------------------
-        filter_comments = ScheduleFilter(field_comments.FieldId,ScheduleFilterType.GreaterThan,'')
-        sched_def.AddFilter(filter_comments)
-
-        # Clear existing group/sort
-        # ------------------------------------------------------------
-        sched_def.ClearSortGroupFields()
-
-        # Group & Sort by Category
-        cat_sort = ScheduleSortGroupField(field_category.FieldId)
-        cat_sort.SortOrder = ScheduleSortOrder.Ascending
-        cat_sort.ShowHeader = False
-        cat_sort.ShowBlankLine = True
-        cat_sort.ShowFooter = True
-        cat_sort.ShowFooterTitle = True
-        cat_sort.ShowFooterCount = True
-
-        sched_def.AddSortGroupField(cat_sort)
-
-        # Sort by Comments
-        # ------------------------------------------------------------
-        comments_sort = ScheduleSortGroupField(field_comments.FieldId)
-        comments_sort.SortOrder = ScheduleSortOrder.Ascending
-        comments_sort.ShowHeader = False
-        comments_sort.ShowBlankLine = True
-        comments_sort.ShowFooter = False
-
-        sched_def.AddSortGroupField(comments_sort)
-
-        # Grand Total
-        # ------------------------------------------------------------
-        sched_def.ShowGrandTotal = True
-        sched_def.ShowGrandTotalTitle = True
-        sched_def.ShowGrandTotalCount = True
-
-    # Create QC 3D view
-    # ------------------------------------------------------------
-    view_family_types = FilteredElementCollector(doc).OfClass(ViewFamilyType).ToElements()
-    view_3d_type = None
-    for vft in view_family_types:
-        if vft.ViewFamily == ViewFamily.ThreeDimensional:
-            view_3d_type = vft
-            break
-
-    if view_3d_type and report_elems:
-        # Check if QC view already exists
-        qc_view = None
-        existing_3d_views = FilteredElementCollector(doc).OfClass(View3D).ToElements()
-        for v in existing_3d_views:
-            if not v.IsTemplate and v.Name == qc_name_key:
-                qc_view = v
-                break
-
-        # Only create if it doesn't exist
-        if qc_view is None:
-            qc_view = View3D.CreateIsometric(doc, view_3d_type.Id)
-            qc_view.Name = qc_name_key
-            qc_view.DetailLevel = ViewDetailLevel.Fine
-            qc_view.DisplayStyle = DisplayStyle.FlatColors
-        # Remove view template
-        qc_view.ViewTemplateId = ElementId.InvalidElementId
-        # Set Phase Filter to None
-        phase_filter_param = qc_view.get_Parameter(BuiltInParameter.VIEW_PHASE_FILTER)
-        if phase_filter_param:
-            phase_filter_param.Set(ElementId.InvalidElementId)
-
-        # Hide ALL categories (model + annotation)
-        all_categories = doc.Settings.Categories
-        for cat in all_categories:
-            if qc_view.CanCategoryBeHidden(cat.Id):
-                try:
-                    qc_view.SetCategoryHidden(cat.Id, True)
-                except:
-                    pass
-            # Subcategories
-            for subcat in cat.SubCategories:
-                if qc_view.CanCategoryBeHidden(subcat.Id):
-                    try:
-                        qc_view.SetCategoryHidden(subcat.Id, True)
-                    except:
-                        pass
-
-        # Unhide only categories of incorrect elements
-        incorrect_cat_ids = set([elem.Category.Id for elem in report_elems if elem.Category])
-        for cat in all_categories:
-            if cat.Id in incorrect_cat_ids:
-                try:
-                    qc_view.SetCategoryHidden(cat.Id, False)
-                except:
-                    pass
-                # Also unhide all subcategories of this category
-                for subcat in cat.SubCategories:
-                    if qc_view.CanCategoryBeHidden(subcat.Id):
-                        try:
-                            qc_view.SetCategoryHidden(subcat.Id, False)
-                        except:
-                            pass
-
-        # Unhide levels specifically
-        levels_cat_id = ElementId(BuiltInCategory.OST_Levels)
         try:
-            qc_view.SetCategoryHidden(levels_cat_id, False)
-        except:
+            self.Icon = None
+        except Exception:
             pass
 
-        # Isolate only incorrect elements + levels within their visible categories
-        level_collector = FilteredElementCollector(doc).OfClass(Level).ToElementIds()
+        self._wire_events()
+        self._run_scan()
 
-        all_ids_to_isolate = List[ElementId]([elem.Id for elem in report_elems])
-        for level_id in level_collector:
-            all_ids_to_isolate.Add(level_id)
+    def _wire_events(self):
+        self.RescanButton.Click += self._on_rescan_clicked
+        self.CategoryFilterCombo.SelectionChanged += self._on_filter_changed
+        self.LevelFilterCombo.SelectionChanged += self._on_filter_changed
+        self.SearchBox.TextChanged += self._on_filter_changed
+        self.ClearFiltersButton.Click += self._on_clear_filters_clicked
+        self.MismatchedGrid.MouseDoubleClick += self._on_grid_double_clicked
+        self.SelectSelectedButton.Click += self._on_select_clicked
+        self.CreateQCButton.Click += self._on_create_qc_clicked
+        self.CloseButton.Click += self._on_close_clicked
 
-        qc_view.IsolateElementsTemporary(all_ids_to_isolate)
+    def _run_scan(self):
+        all_elem, mismatches, err = scan_view_for_level_mismatches(
+            self.doc, self.active_view
+        )
+        self._all_elem = all_elem
+        self._all_mismatches = mismatches
 
-    t.Commit()
+        self._populate_filter_combos()
+        self._apply_filters()
 
-except Exception as e:
-    if t.HasStarted():
-        t.RollBack()
-    forms.alert('Error: {}'.format(str(e)), title='Script Failed — No Changes Made', exitscript=True)
+        if err:
+            self.SummaryText.Text = err
+            self.StatusText.Text = err
+            self.CreateQCButton.IsEnabled = False
+            self.SelectSelectedButton.IsEnabled = False
+            return
 
-# ------------------------------------------------------------
-# Print grouped report
-# ------------------------------------------------------------
-total = 0
-CHUNK_SIZE = 90
+        cat_count = len(set(item.CategoryName for item in mismatches))
+        checked_count = len(all_elem)
+        mismatch_count = len(mismatches)
 
-for cat_name in sorted(report.keys()):
-    print('=' * 50)
-    print('CATEGORY: {}'.format(cat_name))
-    for lvl_name in sorted(report[cat_name].keys()):
-        elems    = report[cat_name][lvl_name]
-        ids      = [e.Id for e in elems]
-        if len(ids) <= CHUNK_SIZE:
-            print('  -> Level: {} ({} elements)  {}'.format(
-                lvl_name,
-                len(elems),
-                output.linkify(ids, title='Select {} {}'.format(len(elems), cat_name))
-            ))
+        if mismatch_count == 0:
+            self.SummaryText.Text = (
+                u"Checked: {} element(s) | Congrats! All elements are on the correct level."
+                .format(checked_count)
+            )
+            self.StatusText.Text = u"No level mismatches found."
+            self.SelectSelectedButton.IsEnabled = False
+            self.CreateQCButton.IsEnabled = True
         else:
-            for chunk in chunk_list(ids, CHUNK_SIZE):
-                print('  -> Level: {} ({} elements)  {}'.format(
-                    lvl_name,
-                    len(chunk),
-                    output.linkify(chunk, title='Select {} {}'.format(len(chunk), cat_name))
-                ))
+            self.SummaryText.Text = (
+                u"Checked: {} element(s) | Mismatched: {} | Categories: {}"
+                .format(checked_count, mismatch_count, cat_count)
+            )
+            self.StatusText.Text = (
+                u"Found {} element(s) to review. Double-click a row or click 'Select in Revit'."
+                .format(mismatch_count)
+            )
+            self.SelectSelectedButton.IsEnabled = True
+            self.CreateQCButton.IsEnabled = True
 
-        total += len(elems)
+    def _populate_filter_combos(self):
+        self._is_updating_filters = True
+        try:
+            categories = sorted(set(item.CategoryName for item in self._all_mismatches))
+            levels = sorted(set(item.ExpectedLevelName for item in self._all_mismatches))
 
-print('=' * 50)
+            self.CategoryFilterCombo.Items.Clear()
+            self.CategoryFilterCombo.Items.Add("All Categories")
+            for cat in categories:
+                self.CategoryFilterCombo.Items.Add(cat)
+            self.CategoryFilterCombo.SelectedIndex = 0
 
-if total == 0:
-    print('Congrats! All elements are assigned to the correct level.')
-else:
-    print('Total elements to fix: {}'.format(total))
-#----------------------------------------------------
-print('-'*50)
-print('Its finished')
-print('Script has been developed by Mateo Lopez')
+            self.LevelFilterCombo.Items.Clear()
+            self.LevelFilterCombo.Items.Add("All Levels")
+            for lvl in levels:
+                self.LevelFilterCombo.Items.Add(lvl)
+            self.LevelFilterCombo.SelectedIndex = 0
+        finally:
+            self._is_updating_filters = False
+
+    def _apply_filters(self):
+        cat = self.CategoryFilterCombo.SelectedItem
+        lvl = self.LevelFilterCombo.SelectedItem
+        query = self.SearchBox.Text
+
+        filtered = filter_mismatch_items(
+            self._all_mismatches,
+            category_filter=cat,
+            level_filter=lvl,
+            search_text=query,
+        )
+
+        self._visible_items.Clear()
+        for item in filtered:
+            self._visible_items.Add(item)
+
+        if len(filtered) == 0:
+            if len(self._all_mismatches) == 0:
+                self.EmptyStateText.Text = u"All checked elements are assigned to the correct level."
+            else:
+                self.EmptyStateText.Text = u"No elements match the current filters."
+            self.EmptyStateText.Visibility = Visibility.Visible
+        else:
+            self.EmptyStateText.Visibility = Visibility.Collapsed
+
+    def _select_element_ids(self, element_ids):
+        if not element_ids:
+            self.StatusText.Text = u"Select one or more rows in the table first."
+            return
+        id_list = List[ElementId](element_ids)
+        self.uidoc.Selection.SetElementIds(id_list)
+        self.StatusText.Text = u"Selected {} element(s) in Revit.".format(len(element_ids))
+
+    def _on_rescan_clicked(self, sender, args):
+        self.active_view = self.doc.ActiveView
+        if not isinstance(self.active_view, View3D):
+            self.StatusText.Text = u"Active view is no longer a 3D view."
+            return
+        self.SubtitleText.Text = u"Active 3D View: {}".format(self.active_view.Name)
+        self._run_scan()
+
+    def _on_filter_changed(self, sender, args):
+        if self._is_updating_filters:
+            return
+        self._apply_filters()
+
+    def _on_clear_filters_clicked(self, sender, args):
+        self._is_updating_filters = True
+        try:
+            self.CategoryFilterCombo.SelectedIndex = 0
+            self.LevelFilterCombo.SelectedIndex = 0
+            self.SearchBox.Text = ""
+        finally:
+            self._is_updating_filters = False
+        self._apply_filters()
+
+    def _on_grid_double_clicked(self, sender, args):
+        item = self.MismatchedGrid.SelectedItem
+        if item is not None:
+            self._select_element_ids([item.ElementId])
+
+    def _on_select_clicked(self, sender, args):
+        selected_rows = list(self.MismatchedGrid.SelectedItems)
+        if not selected_rows:
+            selected_rows = list(self._visible_items)
+        self._select_element_ids([row.ElementId for row in selected_rows])
+
+    def _on_create_qc_clicked(self, sender, args):
+        sch_existed, view_updated, err = apply_qc_views_and_comments(
+            self.doc, self._all_elem, self._all_mismatches, qc_name_key=QC_NAME_KEY
+        )
+        if err:
+            forms.alert(
+                "Error: {}".format(err),
+                title="Script Failed — No Changes Made",
+            )
+            self.StatusText.Text = u"Failed: {}".format(err)
+            return
+
+        sch_status = "updated" if sch_existed else "created"
+        if view_updated:
+            self.StatusText.Text = (
+                u"Comments updated; '{}' schedule {} and 3D view updated."
+                .format(QC_NAME_KEY, sch_status)
+            )
+        else:
+            self.StatusText.Text = (
+                u"Comments cleared; '{}' schedule {} (no mismatched elements for 3D view)."
+                .format(QC_NAME_KEY, sch_status)
+            )
+
+    def _on_close_clicked(self, sender, args):
+        self.Close()
+
+
+def main():
+    uidoc = __revit__.ActiveUIDocument
+    doc = uidoc.Document
+    active_view = doc.ActiveView
+
+    if not isinstance(active_view, View3D):
+        forms.alert(
+            'Please run this script from a 3D view.',
+            title='Invalid View',
+            warn_icon=True,
+            exitscript=True,
+        )
+
+    window = QCLevelWindow(doc, uidoc, active_view)
+    window.ShowDialog()
+
+
+if __name__ == '__main__':
+    main()
