@@ -19,10 +19,10 @@ You are an expert BIM/Revit API developer using Python (IronPython 2.7 / CPython
   # -*- coding: utf-8 -*-
   __title__ = "Tool Name"
   __doc__ = "Brief functional description"
-
+  
   from pyrevit import revit, DB, UI, forms, script
   # Always import modules from the extension's lib/ folder (e.g., import custom_utils)
-
+  
   doc = revit.doc
   uidoc = revit.uidoc
   app = __revit__.Application
@@ -90,9 +90,25 @@ The Revit API introduces major breaking changes across versions. Code must ensur
 
 * **IronPython 2.7 compatibility:** Avoid Python 3-only syntax (such as f-strings `f"{var}"` or complex type hints) unless the script explicitly declares the `#! python3` engine. Prefer `.format()` to ensure stability across both IronPython and CPython.
 
-## 6. AI RESPONSE RULES
+## 6. TOOL DOCUMENTATION (`README.md`)
+
+* **Mandatory README generation:** After completing the implementation or major update of any tool, you **MUST** automatically create (or update) a `README.md` file inside that tool's bundle folder (e.g., `ToolName.pushbutton/README.md`).
+
+* **Required README structure:** Keep the documentation clear, concise, and structured with the following sections:
+  1. **Tool Name & Overview:** Brief summary of what the tool does and the problem it solves.
+  2. **Prerequisites / Inputs:** Required Revit state, active view type, pre-selected elements, or required shared/project parameters.
+  3. **Step-by-Step Usage:** Numbered instructions on how a user runs the tool in Revit.
+  4. **Shared Library Dependencies:** List of modules/functions imported from `lib/`.
+  5. **Compatibility & Notes:** Supported Revit versions and any known limitations.
+
+## 7. AI RESPONSE RULES
 
 1. Before generating code for a new tool, always check the `lib/` directory in the workspace (if present) to reuse existing functions, and suggest extracting new utility functions into `lib/`.
+
 2. Verify that the generated code wraps database modifications in a `Transaction` and optimizes `FilteredElementCollector` calls.
+
 3. Briefly explain the `BuiltInCategory` or `BuiltInParameter` enums utilized.
-4. Never hallucinate non-existent Revit API methods; if behavior differs across Revit versions, explicitly note the applicable versions.
+
+4. Always generate the corresponding `README.md` file for the tool once the script is finalized.
+
+5. Never hallucinate non-existent Revit API methods; if behavior differs across Revit versions, explicitly note the applicable versions.
