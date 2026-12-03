@@ -1,0 +1,10 @@
+title:
+  en_us: |-
+    Toggle
+    Bubbles
+tooltip:
+  en_us: >-
+    Toggle Revit Grid bubbles in the active Plan, Section, Elevation, or Detail
+    view by side (Top, Bottom, Left, Right), Show Both, Swap Ends, or Hide All.
+author: KTool
+min_revit_ver: 2021
