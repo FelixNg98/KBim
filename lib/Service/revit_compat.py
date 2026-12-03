@@ -335,3 +335,91 @@ def get_unit_label(unit_type_id, db_module=None):
     except Exception:
         pass
     return u""
+
+
+def get_project_length_unit_id(doc, db_module=None):
+    """Return active project length UnitTypeId (Revit 2022+) or DisplayUnitType (Revit 2021)."""
+    db = get_db(db_module)
+    if doc is not None and hasattr(doc, "GetUnits"):
+        try:
+            units = doc.GetUnits()
+            if units is not None:
+                if db is not None and hasattr(db, "SpecTypeId") and hasattr(db.SpecTypeId, "Length"):
+                    fmt_opts = units.GetFormatOptions(db.SpecTypeId.Length)
+                    if fmt_opts is not None and hasattr(fmt_opts, "GetUnitTypeId"):
+                        return fmt_opts.GetUnitTypeId()
+                if db is not None and hasattr(db, "UnitType") and hasattr(db.UnitType, "UT_Length"):
+                    fmt_opts = units.GetFormatOptions(db.UnitType.UT_Length)
+                    if fmt_opts is not None and hasattr(fmt_opts, "DisplayUnits"):
+                        return fmt_opts.DisplayUnits
+        except Exception:
+            pass
+
+    if db is not None and hasattr(db, "UnitTypeId") and hasattr(db.UnitTypeId, "Millimeters"):
+        return db.UnitTypeId.Millimeters
+    if db is not None and hasattr(db, "DisplayUnitType") and hasattr(db.DisplayUnitType, "DUT_MILLIMETERS"):
+        return db.DisplayUnitType.DUT_MILLIMETERS
+    return None
+
+
+def get_length_unit_symbol(doc, db_module=None):
+    """Return short human-readable symbol for the project's active length unit (e.g. 'mm', 'm', 'ft')."""
+    db = get_db(db_module)
+    try:
+        unit_id = get_project_length_unit_id(doc, db_module=db)
+        if unit_id is None:
+            return u"mm"
+        if db is not None and hasattr(db, "UnitTypeId"):
+            mapping = (
+                ("Millimeters", u"mm"),
+                ("Centimeters", u"cm"),
+                ("Decimeters", u"dm"),
+                ("Meters", u"m"),
+                ("Feet", u"ft"),
+                ("Inches", u"in"),
+                ("FractionalInches", u"in"),
+                ("FeetFractionalInches", u"ft"),
+            )
+            for attr_name, short_label in mapping:
+                if hasattr(db.UnitTypeId, attr_name) and unit_id == getattr(db.UnitTypeId, attr_name):
+                    return short_label
+        if db is not None and hasattr(db, "DisplayUnitType"):
+            legacy_mapping = (
+                ("DUT_MILLIMETERS", u"mm"),
+                ("DUT_CENTIMETERS", u"cm"),
+                ("DUT_DECIMETERS", u"dm"),
+                ("DUT_METERS", u"m"),
+                ("DUT_DECIMAL_FEET", u"ft"),
+                ("DUT_FEET_FRACTIONAL_INCHES", u"ft"),
+                ("DUT_DECIMAL_INCHES", u"in"),
+                ("DUT_FRACTIONAL_INCHES", u"in"),
+            )
+            for attr_name, short_label in legacy_mapping:
+                if hasattr(db.DisplayUnitType, attr_name) and unit_id == getattr(db.DisplayUnitType, attr_name):
+                    return short_label
+        label = get_unit_label(unit_id, db_module=db)
+        if label:
+            return label
+        return to_text(unit_id)
+    except Exception:
+        return u"mm"
+
+
+def to_internal_length(doc, user_value, db_module=None):
+    """Convert a length value from active project units to Revit internal feet."""
+    val = float(user_value)
+    db = get_db(db_module)
+    unit_id = get_project_length_unit_id(doc, db_module=db)
+    if db is not None and hasattr(db, "UnitUtils") and unit_id is not None:
+        return float(db.UnitUtils.ConvertToInternalUnits(val, unit_id))
+    return val / 304.8
+
+
+def from_internal_length(doc, internal_feet, db_module=None):
+    """Convert a length value from Revit internal feet to active project units."""
+    val = float(internal_feet)
+    db = get_db(db_module)
+    unit_id = get_project_length_unit_id(doc, db_module=db)
+    if db is not None and hasattr(db, "UnitUtils") and unit_id is not None:
+        return float(db.UnitUtils.ConvertFromInternalUnits(val, unit_id))
+    return val * 304.8

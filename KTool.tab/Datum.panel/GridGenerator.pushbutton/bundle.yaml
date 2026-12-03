@@ -1,0 +1,11 @@
+title:
+  en_us: |-
+    Grid
+    Generator
+tooltip:
+  en_us: >-
+    Generate orthogonal Revit Grids with custom spacing patterns (e.g. 3*6000,
+    4500) and custom naming (auto sequence with prefix/suffix or explicit custom
+    names) via a simple WPF dialog.
+author: KTool
+min_revit_ver: 2021
