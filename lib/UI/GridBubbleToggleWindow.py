@@ -70,6 +70,7 @@ class GridBubbleToggleWindow(forms.WPFWindow):
         self.view_grids = list(view_grids or [])
         self.selected_grids = list(selected_grids or [])
         self.request_pick_grids = False
+        self.request_custom_toggle = False
         self._is_initializing = True
 
         self._side_controls = {
@@ -123,6 +124,7 @@ class GridBubbleToggleWindow(forms.WPFWindow):
         self.ShowBothButton.Click += self._on_show_both_clicked
         self.SwapEndsButton.Click += self._on_swap_ends_clicked
         self.HideAllButton.Click += self._on_hide_all_clicked
+        self.CustomToggleButton.Click += self._on_custom_toggle_clicked
         self.CloseButton.Click += self._on_close_clicked
 
     # ------------------------------------------------------------------
@@ -226,6 +228,12 @@ class GridBubbleToggleWindow(forms.WPFWindow):
 
     def _on_pick_grids_clicked(self, sender, args):
         self.request_pick_grids = True
+        self.request_custom_toggle = False
+        self.Close()
+
+    def _on_custom_toggle_clicked(self, sender, args):
+        self.request_custom_toggle = True
+        self.request_pick_grids = False
         self.Close()
 
     def _on_top_clicked(self, sender, args):
@@ -291,4 +299,5 @@ class GridBubbleToggleWindow(forms.WPFWindow):
 
     def _on_close_clicked(self, sender, args):
         self.request_pick_grids = False
+        self.request_custom_toggle = False
         self.Close()

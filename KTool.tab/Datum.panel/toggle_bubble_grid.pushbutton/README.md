@@ -19,13 +19,16 @@ Instead of manually clicking bubble checkboxes grid-by-grid (or struggling with 
    - If any target grids on that side are currently OFF, all matching grids turn **ON**.
    - If all target grids on that side are already ON, all matching grids turn **OFF**.
 5. Or use the quick actions: **Show Both**, **Swap Ends** (flips `End0` <-> `End1` on every target grid), or **Hide All**.
-6. Revit refreshes the active view live after each click so you can verify the result immediately. Click **Close** or press `Esc` when finished.
+6. For **angled (diagonal)** or **curved (arc)** grids, click **Custom Toggle (Pick Grids + End Point)**:
+   - **Step 1/2:** Pick one or more grids in the active view and click **Finish**.
+   - **Step 2/2:** Click a reference point near the start or end where you want to toggle bubbles. Each picked grid automatically resolves its nearest endpoint (`End0` or `End1`) in the active view plane and toggles its bubble cleanly.
+7. Revit refreshes the active view live after each click so you can verify the result immediately. Click **Close** or press `Esc` when finished.
 
 ## 4. Shared Library Dependencies
 - `lib/Service/grid_bubble_service.py`:
-  - `is_bubble_supported_view`, `classify_grid_in_view`
+  - `is_bubble_supported_view`, `classify_grid_in_view`, `resolve_nearest_end_in_view`
   - `SideBubbleStats`, `BubbleSummary`
-  - `GridBubbleService` (`get_grids_in_view`, `get_selected_grids_in_view`, `inspect_bubbles`, `toggle_side`, `set_both_ends`, `swap_ends`)
+  - `GridBubbleService` (`get_grids_in_view`, `get_selected_grids_in_view`, `inspect_bubbles`, `toggle_side`, `toggle_nearest_end`, `set_both_ends`, `swap_ends`, `ensure_sketch_plane_for_pick`)
 - `lib/Service/revit_compat.py`:
   - `get_db`, `get_element_name`, `get_id_value`, `is_invalid_element_id`, `to_text`
 - `lib/Service/host_service.py`:

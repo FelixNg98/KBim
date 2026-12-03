@@ -125,6 +125,52 @@ def main():
                 status_message = u"Grid selection cancelled."
             continue
 
+        if window.request_custom_toggle:
+            try:
+                refs = uidoc.Selection.PickObjects(
+                    UI.Selection.ObjectType.Element,
+                    GridSelectionFilter(),
+                    "Step 1/2: Select grids (angled, curved, or straight) and click Finish (ESC to cancel)",
+                )
+                picked_ids = [ref.ElementId for ref in refs if ref is not None]
+                if not picked_ids:
+                    status_message = u"Custom Toggle: No grids selected."
+                    continue
+
+                select_elements_in_revit(uidoc, picked_ids, db_module=DB)
+                picked_grids = service.get_selected_grids_in_view(uidoc, active_view)
+                if not picked_grids:
+                    status_message = u"Custom Toggle: Selected grids are not visible in active view."
+                    continue
+
+                service.ensure_sketch_plane_for_pick(active_view)
+                ref_point = uidoc.Selection.PickPoint(
+                    "Step 2/2: Pick a point near the start/end to toggle bubbles (ESC to cancel)"
+                )
+
+                changed, new_state, errors = service.toggle_nearest_end(
+                    picked_grids, active_view, ref_point
+                )
+                try:
+                    uidoc.RefreshActiveView()
+                except Exception:
+                    pass
+
+                selected_grids = picked_grids
+                use_selected = True
+                verb = u"Shown" if new_state else u"Hidden"
+                msg = u"Custom Toggle: {} nearest-end bubbles on {} grid(s).".format(
+                    verb, changed
+                )
+                if errors:
+                    msg = u"{} ({} skipped)".format(msg, len(errors))
+                status_message = msg
+            except OperationCanceledException:
+                status_message = u"Custom Toggle cancelled."
+            except Exception as custom_err:
+                status_message = u"Custom Toggle failed: {}".format(custom_err)
+            continue
+
         return
 
 

@@ -22,6 +22,7 @@ from Service.grid_bubble_service import (  # noqa: E402
     GridBubbleService,
     classify_grid_in_view,
     is_bubble_supported_view,
+    resolve_nearest_end_in_view,
 )
 
 
@@ -312,6 +313,58 @@ class TestGridBubbleService(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             self.service.set_both_ends([self.g1], self.plan_view, show=True)
 
+    def test_resolve_nearest_end_for_angled_and_curved_grids_ignores_depth(self):
+        # 45-degree angled grid from (0,0,0) to (10,10,0)
+        angled = MockGrid(301, "D1", MockXYZ(0, 0, 0), MockXYZ(10, 10, 0), end0_vis=False, end1_vis=False)
+        # Curved (arc) grid whose endpoints are at (0,0,0) and (20,5,0)
+        curved = MockGrid(302, "C1", MockXYZ(0, 0, 0), MockXYZ(20, 5, 0), end0_vis=True, end1_vis=False)
+
+        # Pick point near the far end at a completely different Z elevation (Z=50)
+        ref_far = MockXYZ(15, 8, 50)
+        self.assertEqual(
+            resolve_nearest_end_in_view(angled, ref_far, self.plan_view, db_module=MockDB),
+            MockDatumEnds.End1,
+        )
+        self.assertEqual(
+            resolve_nearest_end_in_view(curved, ref_far, self.plan_view, db_module=MockDB),
+            MockDatumEnds.End1,
+        )
+
+        # Pick point near the origin end
+        ref_near = MockXYZ(-1, 1, 50)
+        self.assertEqual(
+            resolve_nearest_end_in_view(angled, ref_near, self.plan_view, db_module=MockDB),
+            MockDatumEnds.End0,
+        )
+        self.assertEqual(
+            resolve_nearest_end_in_view(curved, ref_near, self.plan_view, db_module=MockDB),
+            MockDatumEnds.End0,
+        )
+
+    def test_toggle_nearest_end_smart_toggle_on_angled_and_curved_grids(self):
+        angled = MockGrid(301, "D1", MockXYZ(0, 0, 0), MockXYZ(10, 10, 0), end0_vis=False, end1_vis=False)
+        curved = MockGrid(302, "C1", MockXYZ(12, 10, 0), MockXYZ(0, 2, 0), end0_vis=True, end1_vis=False)
+        ref_top_right = MockXYZ(11, 11, 0)  # Near angled.End1 (OFF) and curved.End0 (ON)
+
+        # Mixed state -> aligns both nearest ends ON
+        changed, new_state, errors = self.service.toggle_nearest_end(
+            [angled, curved], self.plan_view, ref_top_right
+        )
+        self.assertEqual(changed, 2)
+        self.assertTrue(new_state)
+        self.assertEqual(errors, [])
+        self.assertTrue(angled.IsBubbleVisibleInView(MockDatumEnds.End1, self.plan_view))
+        self.assertTrue(curved.IsBubbleVisibleInView(MockDatumEnds.End0, self.plan_view))
+
+        # Second toggle at same end -> both are ON, so turns both nearest ends OFF
+        changed2, new_state2, _ = self.service.toggle_nearest_end(
+            [angled, curved], self.plan_view, ref_top_right
+        )
+        self.assertEqual(changed2, 2)
+        self.assertFalse(new_state2)
+        self.assertFalse(angled.IsBubbleVisibleInView(MockDatumEnds.End1, self.plan_view))
+        self.assertFalse(curved.IsBubbleVisibleInView(MockDatumEnds.End0, self.plan_view))
+
 
 class TestGridBubbleToggleXaml(unittest.TestCase):
     def test_xaml_parses_and_contains_required_controls(self):
@@ -345,11 +398,28 @@ class TestGridBubbleToggleXaml(unittest.TestCase):
             "ShowBothButton",
             "SwapEndsButton",
             "HideAllButton",
+            "CustomToggleButton",
             "StatusText",
             "CloseButton",
         )
         for ctrl in required:
             self.assertIn(ctrl, names, "Missing control x:Name='{}' in grid_bubble_toggle.xaml".format(ctrl))
+
+    def test_directional_buttons_have_uniform_dimensions(self):
+        xaml_path = os.path.join(REPO_ROOT, "lib", "UI", "grid_bubble_toggle.xaml")
+        tree = ET.parse(xaml_path)
+        root = tree.getroot()
+        x_ns = "{http://schemas.microsoft.com/winfx/2006/xaml}Name"
+
+        by_name = dict(
+            (elem.attrib.get(x_ns), elem) for elem in root.iter() if elem.attrib.get(x_ns)
+        )
+        sizes = set()
+        for btn_name in ("TopButton", "RightButton", "BottomButton", "LeftButton"):
+            elem = by_name[btn_name]
+            sizes.add((elem.attrib.get("Width"), elem.attrib.get("Height")))
+        self.assertEqual(len(sizes), 1, "Directional buttons must have identical Width and Height: {}".format(sizes))
+        self.assertNotIn((None, None), sizes)
 
 
 if __name__ == "__main__":

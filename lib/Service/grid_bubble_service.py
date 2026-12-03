@@ -149,6 +149,56 @@ def classify_grid_in_view(grid, view, db_module=None):
     return {"orientation": ORIENTATION_HORIZONTAL, "sides": sides}
 
 
+def resolve_nearest_end_in_view(grid, ref_point, view, db_module=None):
+    """Return the DB.DatumEnds (End0 or End1) of `grid` closest to `ref_point` in view space.
+
+    Projects distances onto the active view plane (RightDirection / UpDirection) so this
+    works accurately for straight, angled, and curved (arc) grids across plans, sections,
+    and elevations regardless of Z/depth offset.
+    """
+    db = get_db(db_module)
+    end0 = db.DatumEnds.End0
+    end1 = db.DatumEnds.End1
+
+    if ref_point is None:
+        return end1
+
+    curve = _get_grid_curve_for_view(grid, view, db_module=db)
+    if curve is None:
+        return end1
+
+    try:
+        p0 = curve.GetEndPoint(0)
+        p1 = curve.GetEndPoint(1)
+    except Exception:
+        return end1
+
+    right_dir = getattr(view, "RightDirection", None)
+    up_dir = getattr(view, "UpDirection", None)
+
+    rx = getattr(right_dir, "X", 1.0) if right_dir is not None else 1.0
+    ry = getattr(right_dir, "Y", 0.0) if right_dir is not None else 0.0
+    rz = getattr(right_dir, "Z", 0.0) if right_dir is not None else 0.0
+
+    ux = getattr(up_dir, "X", 0.0) if up_dir is not None else 0.0
+    uy = getattr(up_dir, "Y", 1.0) if up_dir is not None else 1.0
+    uz = getattr(up_dir, "Z", 0.0) if up_dir is not None else 0.0
+
+    ref_x = float(ref_point.X)
+    ref_y = float(ref_point.Y)
+    ref_z = float(ref_point.Z)
+
+    d0x = _dot(float(p0.X) - ref_x, float(p0.Y) - ref_y, float(p0.Z) - ref_z, rx, ry, rz)
+    d0y = _dot(float(p0.X) - ref_x, float(p0.Y) - ref_y, float(p0.Z) - ref_z, ux, uy, uz)
+    dist0_sq = (d0x * d0x) + (d0y * d0y)
+
+    d1x = _dot(float(p1.X) - ref_x, float(p1.Y) - ref_y, float(p1.Z) - ref_z, rx, ry, rz)
+    d1y = _dot(float(p1.X) - ref_x, float(p1.Y) - ref_y, float(p1.Z) - ref_z, ux, uy, uz)
+    dist1_sq = (d1x * d1x) + (d1y * d1y)
+
+    return end0 if dist0_sq <= dist1_sq else end1
+
+
 def _safe_is_bubble_visible(grid, datum_end, view):
     try:
         return bool(grid.IsBubbleVisibleInView(datum_end, view))
@@ -426,3 +476,79 @@ class GridBubbleService(object):
             return changed, errors
 
         return self._run_in_transaction(u"Swap Grid Bubbles", _apply)
+
+    def toggle_nearest_end(self, grids, view, ref_point, force_state=None):
+        """Toggle (or force show/hide) the bubble end closest to `ref_point` for each grid.
+
+        Ideal for angled (diagonal) and curved (arc) grids where Top/Bottom/Left/Right
+        alignment is ambiguous.
+
+        Returns:
+            tuple(affected_count, new_state, errors)
+        """
+        if not grids or view is None or ref_point is None or self.db is None:
+            return 0, False, []
+
+        targets = [
+            (grid, resolve_nearest_end_in_view(grid, ref_point, view, db_module=self.db))
+            for grid in grids
+        ]
+
+        if force_state is None:
+            all_on = all(
+                _safe_is_bubble_visible(grid, end, view) for grid, end in targets
+            )
+            target_state = not all_on
+        else:
+            target_state = bool(force_state)
+
+        tx_label = u"Custom {} Grid Bubbles".format(
+            u"Show" if target_state else u"Hide"
+        )
+
+        def _apply():
+            changed = 0
+            errors = []
+            for grid, datum_end in targets:
+                try:
+                    _set_bubble_visible(grid, datum_end, view, target_state)
+                    changed += 1
+                except Exception as err:
+                    errors.append(
+                        (get_element_name(grid, db_module=self.db), to_text(err))
+                    )
+            return changed, target_state, errors
+
+        return self._run_in_transaction(tx_label, _apply)
+
+    def ensure_sketch_plane_for_pick(self, view):
+        """Ensure active view has a SketchPlane so Selection.PickPoint works in Sections/Elevations.
+
+        Returns True if a sketch plane is available (either pre-existing or newly set).
+        """
+        if view is None or self.doc is None or self.db is None:
+            return False
+        try:
+            if getattr(view, "SketchPlane", None) is not None:
+                return True
+        except Exception:
+            pass
+
+        if not (hasattr(self.db, "Plane") and hasattr(self.db, "SketchPlane")):
+            return False
+
+        try:
+            normal = getattr(view, "ViewDirection", None)
+            origin = getattr(view, "Origin", None)
+            if normal is None or origin is None:
+                return False
+
+            def _set_plane():
+                plane = self.db.Plane.CreateByNormalAndOrigin(normal, origin)
+                sp = self.db.SketchPlane.Create(self.doc, plane)
+                view.SketchPlane = sp
+                return True
+
+            return bool(self._run_in_transaction(u"Set Work Plane for Grid Pick", _set_plane))
+        except Exception:
+            return False
