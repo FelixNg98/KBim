@@ -32,6 +32,10 @@ ACTION_SWAP_ENDS = u"swap_ends"
 ORIENTATION_VERTICAL = u"vertical"
 ORIENTATION_HORIZONTAL = u"horizontal"
 
+EXTENT_2D = u"2D"
+EXTENT_3D = u"3D"
+EXTENT_MIXED = u"Mixed"
+
 SUPPORTED_VIEW_TYPE_NAMES = (
     "FloorPlan",
     "CeilingPlan",
@@ -248,6 +252,39 @@ class BubbleSummary(object):
             SIDE_LEFT: SideBubbleStats(SIDE_LEFT),
             SIDE_RIGHT: SideBubbleStats(SIDE_RIGHT),
         }
+
+
+class ExtentSummary(object):
+    """Aggregated 2D (ViewSpecific) vs 3D (Model) extent state across target grids in a view."""
+
+    def __init__(self, total_grids=0, grids_2d=0, grids_3d=0, grids_mixed=0):
+        self.total_grids = int(total_grids)
+        self.grids_2d = int(grids_2d)
+        self.grids_3d = int(grids_3d)
+        self.grids_mixed = int(grids_mixed)
+
+    @property
+    def all_2d(self):
+        return self.total_grids > 0 and self.grids_2d == self.total_grids
+
+    @property
+    def all_3d(self):
+        return self.total_grids > 0 and self.grids_3d == self.total_grids
+
+    @property
+    def current_label(self):
+        if self.total_grids == 0:
+            return u"N/A"
+        if self.all_2d:
+            return EXTENT_2D
+        if self.all_3d:
+            return EXTENT_3D
+        return EXTENT_MIXED
+
+    @property
+    def next_target_is_3d(self):
+        """Return True (switch to 3D) if all grids are already 2D; otherwise False (switch to 2D)."""
+        return self.all_2d
 
 
 class GridBubbleService(object):
@@ -518,6 +555,89 @@ class GridBubbleService(object):
                         (get_element_name(grid, db_module=self.db), to_text(err))
                     )
             return changed, target_state, errors
+
+        return self._run_in_transaction(tx_label, _apply)
+
+    def inspect_extents(self, grids, view):
+        """Inspect 2D (ViewSpecific) vs 3D (Model) datum extents for the given grids in view."""
+        if not grids or view is None or self.db is None:
+            return ExtentSummary()
+        if not (hasattr(self.db, "DatumEnds") and hasattr(self.db, "DatumExtentType")):
+            return ExtentSummary(total_grids=len(grids))
+
+        end0 = self.db.DatumEnds.End0
+        end1 = self.db.DatumEnds.End1
+        type_2d = self.db.DatumExtentType.ViewSpecific
+        type_3d = self.db.DatumExtentType.Model
+
+        count_2d = 0
+        count_3d = 0
+        count_mixed = 0
+
+        for grid in grids:
+            try:
+                e0 = grid.GetDatumExtentTypeInView(end0, view)
+                e1 = grid.GetDatumExtentTypeInView(end1, view)
+                if e0 == type_2d and e1 == type_2d:
+                    count_2d += 1
+                elif e0 == type_3d and e1 == type_3d:
+                    count_3d += 1
+                else:
+                    count_mixed += 1
+            except Exception:
+                count_mixed += 1
+
+        return ExtentSummary(
+            total_grids=len(grids),
+            grids_2d=count_2d,
+            grids_3d=count_3d,
+            grids_mixed=count_mixed,
+        )
+
+    def toggle_extents_2d_3d(self, grids, view, target_3d=None):
+        """Switch target grids between 2D (ViewSpecific) and 3D (Model) datum extents in view.
+
+        If target_3d is None, switches all grids to 3D when all are currently 2D;
+        otherwise switches all grids to 2D.
+
+        Returns:
+            tuple(affected_count, is_now_3d, errors)
+        """
+        if not grids or view is None or self.db is None:
+            return 0, False, []
+        if not (hasattr(self.db, "DatumEnds") and hasattr(self.db, "DatumExtentType")):
+            raise RuntimeError(u"DatumExtentType API is unavailable in this Revit environment.")
+
+        if target_3d is None:
+            summary = self.inspect_extents(grids, view)
+            to_3d = summary.next_target_is_3d
+        else:
+            to_3d = bool(target_3d)
+
+        end0 = self.db.DatumEnds.End0
+        end1 = self.db.DatumEnds.End1
+        target_extent = (
+            self.db.DatumExtentType.Model
+            if to_3d
+            else self.db.DatumExtentType.ViewSpecific
+        )
+        tx_label = (
+            u"Switch Grid Extents to 3D" if to_3d else u"Switch Grid Extents to 2D"
+        )
+
+        def _apply():
+            changed = 0
+            errors = []
+            for grid in grids:
+                try:
+                    grid.SetDatumExtentType(end0, view, target_extent)
+                    grid.SetDatumExtentType(end1, view, target_extent)
+                    changed += 1
+                except Exception as err:
+                    errors.append(
+                        (get_element_name(grid, db_module=self.db), to_text(err))
+                    )
+            return changed, to_3d, errors
 
         return self._run_in_transaction(tx_label, _apply)
 

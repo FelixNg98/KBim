@@ -106,11 +106,23 @@ class MockView(object):
 
 
 class MockGrid(object):
-    def __init__(self, elem_id, name, p0, p1, end0_vis=False, end1_vis=True, visible_in_view=True):
+    def __init__(
+        self,
+        elem_id,
+        name,
+        p0,
+        p1,
+        end0_vis=False,
+        end1_vis=True,
+        visible_in_view=True,
+        end0_extent=MockDatumExtentType.Model,
+        end1_extent=MockDatumExtentType.Model,
+    ):
         self.Id = MockElementId(elem_id)
         self.Name = name
         self.Curve = MockCurve(p0, p1)
         self._bubbles = {MockDatumEnds.End0: bool(end0_vis), MockDatumEnds.End1: bool(end1_vis)}
+        self._extents = {MockDatumEnds.End0: end0_extent, MockDatumEnds.End1: end1_extent}
         self._visible_in_view = visible_in_view
 
     def CanBeVisibleInView(self, view):
@@ -127,6 +139,12 @@ class MockGrid(object):
 
     def HideBubbleInView(self, end, view):
         self._bubbles[end] = False
+
+    def GetDatumExtentTypeInView(self, end, view):
+        return self._extents.get(end, MockDatumExtentType.Model)
+
+    def SetDatumExtentType(self, end, view, extent_type):
+        self._extents[end] = extent_type
 
 
 class MockTransaction(object):
@@ -365,6 +383,44 @@ class TestGridBubbleService(unittest.TestCase):
         self.assertFalse(angled.IsBubbleVisibleInView(MockDatumEnds.End1, self.plan_view))
         self.assertFalse(curved.IsBubbleVisibleInView(MockDatumEnds.End0, self.plan_view))
 
+    def test_inspect_and_toggle_extents_2d_3d(self):
+        grids = [self.g1, self.g2]
+        # Initially both grids are 3D (Model)
+        s0 = self.service.inspect_extents(grids, self.plan_view)
+        self.assertTrue(s0.all_3d)
+        self.assertFalse(s0.all_2d)
+        self.assertFalse(s0.next_target_is_3d)
+
+        # Toggle 3D -> 2D
+        changed, is_3d, errors = self.service.toggle_extents_2d_3d(grids, self.plan_view)
+        self.assertEqual(changed, 2)
+        self.assertFalse(is_3d)
+        self.assertEqual(errors, [])
+        s1 = self.service.inspect_extents(grids, self.plan_view)
+        self.assertTrue(s1.all_2d)
+        self.assertTrue(s1.next_target_is_3d)
+
+        # Toggle 2D -> 3D
+        changed2, is_3d_2, errors2 = self.service.toggle_extents_2d_3d(grids, self.plan_view)
+        self.assertEqual(changed2, 2)
+        self.assertTrue(is_3d_2)
+        self.assertEqual(errors2, [])
+        s2 = self.service.inspect_extents(grids, self.plan_view)
+        self.assertTrue(s2.all_3d)
+
+        # Mixed state (g1=2D, g2=3D) -> aligns to 2D first
+        self.g1.SetDatumExtentType(MockDatumEnds.End0, self.plan_view, MockDatumExtentType.ViewSpecific)
+        self.g1.SetDatumExtentType(MockDatumEnds.End1, self.plan_view, MockDatumExtentType.ViewSpecific)
+        s_mixed = self.service.inspect_extents(grids, self.plan_view)
+        self.assertEqual(s_mixed.grids_2d, 1)
+        self.assertEqual(s_mixed.grids_3d, 1)
+        self.assertFalse(s_mixed.next_target_is_3d)
+
+        changed3, is_3d_3, _ = self.service.toggle_extents_2d_3d(grids, self.plan_view)
+        self.assertEqual(changed3, 2)
+        self.assertFalse(is_3d_3)
+        self.assertTrue(self.service.inspect_extents(grids, self.plan_view).all_2d)
+
 
 class TestGridBubbleToggleXaml(unittest.TestCase):
     def test_xaml_parses_and_contains_required_controls(self):
@@ -399,6 +455,7 @@ class TestGridBubbleToggleXaml(unittest.TestCase):
             "SwapEndsButton",
             "HideAllButton",
             "CustomToggleButton",
+            "ToggleExtentsButton",
             "StatusText",
             "CloseButton",
         )

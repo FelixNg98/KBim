@@ -1,9 +1,9 @@
 <Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Toggle Grid Bubbles"
-        Height="530"
+        Height="575"
         Width="440"
-        MinHeight="500"
+        MinHeight="545"
         MinWidth="410"
         WindowStartupLocation="CenterScreen"
         ResizeMode="CanMinimize"
@@ -15,6 +15,7 @@
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
             <RowDefinition Height="Auto"/>
@@ -288,7 +289,7 @@
                 Grid.Row="4"
                 Content="Custom Toggle (Pick Grids + End Point)"
                 Height="36"
-                Margin="0,0,0,12"
+                Margin="0,0,0,8"
                 Background="#EFF6FF"
                 BorderBrush="#93C5FD"
                 Foreground="#1D4ED8"
@@ -297,8 +298,22 @@
                 ToolTip="Pick straight, angled, or curved grids and then click near the start/end you want to toggle"
                 Cursor="Hand"/>
 
+        <!-- 2D / 3D Extents Switch Row -->
+        <Button x:Name="ToggleExtentsButton"
+                Grid.Row="5"
+                Content="Extents: 3D  &#x2192;  Switch to 2D"
+                Height="36"
+                Margin="0,0,0,12"
+                Background="#F0FDF4"
+                BorderBrush="#86EFAC"
+                Foreground="#166534"
+                FontSize="12.5"
+                FontWeight="SemiBold"
+                ToolTip="Convert target grids between 2D (View-Specific) and 3D (Model) datum extents in the active view"
+                Cursor="Hand"/>
+
         <!-- Footer -->
-        <Grid Grid.Row="5">
+        <Grid Grid.Row="6">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*"/>
                 <ColumnDefinition Width="Auto"/>

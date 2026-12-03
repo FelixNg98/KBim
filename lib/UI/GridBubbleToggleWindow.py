@@ -125,6 +125,7 @@ class GridBubbleToggleWindow(forms.WPFWindow):
         self.SwapEndsButton.Click += self._on_swap_ends_clicked
         self.HideAllButton.Click += self._on_hide_all_clicked
         self.CustomToggleButton.Click += self._on_custom_toggle_clicked
+        self.ToggleExtentsButton.Click += self._on_toggle_extents_clicked
         self.CloseButton.Click += self._on_close_clicked
 
     # ------------------------------------------------------------------
@@ -188,6 +189,38 @@ class GridBubbleToggleWindow(forms.WPFWindow):
         self.ShowBothButton.IsEnabled = has_grids
         self.SwapEndsButton.IsEnabled = has_grids
         self.HideAllButton.IsEnabled = has_grids
+        self._update_extents_button(targets)
+
+    def _update_extents_button(self, targets):
+        ext_summary = self.service.inspect_extents(targets, self.active_view)
+        if ext_summary.total_grids == 0:
+            self.ToggleExtentsButton.IsEnabled = False
+            self.ToggleExtentsButton.Content = u"2D \u2194 3D Extents (No Grids)"
+            return
+
+        self.ToggleExtentsButton.IsEnabled = True
+        if ext_summary.all_2d:
+            self.ToggleExtentsButton.Content = u"Extents: 2D ({})  \u2192  Switch to 3D".format(
+                ext_summary.total_grids
+            )
+            bg, border, fg = "#F0FDF4", "#86EFAC", "#166534"
+        elif ext_summary.all_3d:
+            self.ToggleExtentsButton.Content = u"Extents: 3D ({})  \u2192  Switch to 2D".format(
+                ext_summary.total_grids
+            )
+            bg, border, fg = "#F8FAFC", "#CBD5E1", "#334155"
+        else:
+            self.ToggleExtentsButton.Content = (
+                u"Extents: Mixed ({} 2D / {} 3D)  \u2192  Switch to 2D"
+            ).format(ext_summary.grids_2d, ext_summary.grids_3d)
+            bg, border, fg = "#FFFBEB", "#FCD34D", "#92400E"
+
+        try:
+            self.ToggleExtentsButton.Background = _brush(bg)
+            self.ToggleExtentsButton.BorderBrush = _brush(border)
+            self.ToggleExtentsButton.Foreground = _brush(fg)
+        except Exception:
+            pass
 
     def _refresh_revit_view(self):
         if self.uidoc is not None:
@@ -291,6 +324,25 @@ class GridBubbleToggleWindow(forms.WPFWindow):
             self._refresh_revit_view()
             self._refresh_ui()
             msg = u"Swapped bubble ends on {} grid(s).".format(changed)
+            if errors:
+                msg = u"{} ({} skipped)".format(msg, len(errors))
+            self._set_status(msg)
+        except Exception as err:
+            self._set_status(u"Failed: {}".format(to_text(err)))
+
+    def _on_toggle_extents_clicked(self, sender, args):
+        targets = self.get_target_grids()
+        if not targets:
+            self._set_status(u"No target grids available in the active view.")
+            return
+        try:
+            changed, is_now_3d, errors = self.service.toggle_extents_2d_3d(
+                targets, self.active_view
+            )
+            self._refresh_revit_view()
+            self._refresh_ui()
+            mode_label = u"3D" if is_now_3d else u"2D"
+            msg = u"Switched {} grid(s) to {} extents.".format(changed, mode_label)
             if errors:
                 msg = u"{} ({} skipped)".format(msg, len(errors))
             self._set_status(msg)
