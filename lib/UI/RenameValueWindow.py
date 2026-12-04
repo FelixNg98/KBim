@@ -9,6 +9,7 @@ from System.Windows import (
     MessageBoxImage,
     MessageBoxResult,
     Visibility,
+    WindowStartupLocation,
 )
 from System.Windows.Media import BrushConverter
 
@@ -56,6 +57,11 @@ class RenameValueWindow(forms.WPFWindow):
                 self.Owner = owner
             except Exception:
                 pass
+        else:
+            try:
+                setattr(self, "WindowStartupLocation", WindowStartupLocation.CenterScreen)
+            except Exception:
+                pass
 
         self.PreviewGrid.ItemsSource = self._preview_collection
         self._init_controls()
@@ -65,8 +71,28 @@ class RenameValueWindow(forms.WPFWindow):
     def _init_controls(self):
         self._suppress_events = True
         try:
+            dialog_title = getattr(self.vm, "DialogTitle", None)
+            if dialog_title:
+                setattr(self, "Title", dialog_title)
+
+            header_title = getattr(self.vm, "HeaderTitle", None)
+            if header_title:
+                self.HeaderTitleText.Text = header_title
+
+            header_subtitle = getattr(self.vm, "HeaderSubtitle", None)
+            if header_subtitle:
+                self.HeaderSubtitleText.Text = header_subtitle
+
             self.ParamNameBadgeText.Text = self.vm.ParameterName or u"Parameter"
-            self.ScopeBadgeText.Text = u"{} Parameter".format(self.vm.ScopeText)
+            scope_badge_label = getattr(self.vm, "ScopeBadgeLabel", None)
+            if scope_badge_label:
+                self.ScopeBadgeText.Text = scope_badge_label
+            else:
+                self.ScopeBadgeText.Text = u"{} Parameter".format(self.vm.ScopeText)
+
+            apply_btn_text = getattr(self.vm, "ApplyButtonText", None)
+            if apply_btn_text:
+                self.ApplyRenameButton.Content = apply_btn_text
 
             if self.vm.IsTypeScope:
                 self.ScopeBadgeBorder.Background = _brush("#EDE9FE")
@@ -146,8 +172,11 @@ class RenameValueWindow(forms.WPFWindow):
             self.FooterSummaryText.Text = self.vm.validation_error
             self.FooterSummaryText.Foreground = _brush("#B91C1C")
         elif self.vm.ChangedCount > 0:
-            unit_label = u"unique Type(s)" if self.vm.IsTypeScope else u"Element(s)"
-            self.FooterSummaryText.Text = u"Ready to rename {} of {} {}.".format(
+            action_verb = getattr(self.vm, "FooterActionVerb", u"rename")
+            default_unit = u"unique Type(s)" if self.vm.IsTypeScope else u"Element(s)"
+            unit_label = getattr(self.vm, "TargetUnitLabel", default_unit)
+            self.FooterSummaryText.Text = u"Ready to {} {} of {} {}.".format(
+                action_verb,
                 self.vm.ChangedCount,
                 self.vm.TotalTargetCount,
                 unit_label,
@@ -190,19 +219,25 @@ class RenameValueWindow(forms.WPFWindow):
 
         prompt_msg = self.vm.build_confirmation_summary()
         if self.vm.IsTypeScope:
+            confirm_title = getattr(
+                self.vm, "ConfirmDialogTitle", u"Confirm Type Parameter Rename"
+            )
             confirm = MessageBox.Show(
                 self,
                 prompt_msg,
-                u"Confirm Type Parameter Rename",
+                confirm_title,
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Warning,
                 MessageBoxResult.No,
             )
         else:
+            confirm_title = getattr(
+                self.vm, "ConfirmDialogTitle", u"Confirm Rename Parameter Values"
+            )
             confirm = MessageBox.Show(
                 self,
                 prompt_msg,
-                u"Confirm Rename Parameter Values",
+                confirm_title,
                 MessageBoxButton.YesNo,
                 MessageBoxImage.Question,
                 MessageBoxResult.Yes,

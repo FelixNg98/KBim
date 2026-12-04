@@ -11,6 +11,14 @@ from .parameter_classifier import ParameterClassification, ParameterClassifier
 from .parameter_collector import ParameterCollectorService, extract_parameter_value
 from .parameter_editor import ParameterEditorService, ParameterValidator
 from .text_transform_service import TextTransformService, apply_case_format, strip_diacritics
+from .text_note_service import (
+    TextNoteItem,
+    TextNoteService,
+    TextNoteTransformResult,
+    format_multiline_preview,
+    normalize_text_note_for_transform,
+    prepare_text_note_for_revit,
+)
 
 __all__ = [
     "RoomServices",
@@ -25,4 +33,10 @@ __all__ = [
     "TextTransformService",
     "apply_case_format",
     "strip_diacritics",
+    "TextNoteItem",
+    "TextNoteService",
+    "TextNoteTransformResult",
+    "normalize_text_note_for_transform",
+    "prepare_text_note_for_revit",
+    "format_multiline_preview",
 ]

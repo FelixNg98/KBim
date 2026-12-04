@@ -24,7 +24,8 @@
         <Grid Grid.Row="0" Margin="0,0,0,10">
             <StackPanel Orientation="Vertical">
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Rename Parameter Values"
+                    <TextBlock x:Name="HeaderTitleText"
+                               Text="Rename Parameter Values"
                                FontSize="19"
                                FontWeight="Bold"
                                Foreground="#0F172A"
@@ -57,7 +58,8 @@
                                    Foreground="#0369A1"/>
                     </Border>
                 </StackPanel>
-                <TextBlock Text="Find &amp; Replace, add Prefix / Suffix, and apply text formatting with live preview before modifying Revit elements"
+                <TextBlock x:Name="HeaderSubtitleText"
+                           Text="Find &amp; Replace, add Prefix / Suffix, and apply text formatting with live preview before modifying Revit elements"
                            FontSize="12"
                            Foreground="#64748B"
                            Margin="0,4,0,0"/>

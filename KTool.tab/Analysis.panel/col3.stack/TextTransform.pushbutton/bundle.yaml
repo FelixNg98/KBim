@@ -1,0 +1,12 @@
+title:
+  en_us: |-
+    Text
+    Transform
+tooltip:
+  en_us: >-
+    Batch-format and transform Revit TextNotes using Find & Replace (literal or
+    Regex), Prefix/Suffix, Letter Case (UPPERCASE, lowercase, Title Case,
+    Sentence case), whitespace cleanup, and Vietnamese diacritics removal with
+    live preview.
+author: KTool
+min_revit_ver: 2021
