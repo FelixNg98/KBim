@@ -108,6 +108,7 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         self.ValidateButton.Click += self._on_validate_clicked
         self.PreviewButton.Click += self._on_preview_clicked
         self.ApplyButton.Click += self._on_apply_clicked
+        self.RenameValueButton.Click += self._on_rename_value_clicked
         self.CancelEditButton.Click += self._on_cancel_edit_clicked
         self.CloseWindowButton.Click += self._on_close_clicked
 
@@ -219,6 +220,10 @@ class BatchParameterEditorWindow(forms.WPFWindow):
             self.ValidateButton.IsEnabled = False
             self.PreviewButton.IsEnabled = False
             self.ApplyButton.IsEnabled = False
+            self.RenameValueButton.IsEnabled = False
+            self.RenameValueButton.ToolTip = (
+                u"Select an editable String (text) parameter to rename its values."
+            )
             self._sync_feedback_box()
             return
 
@@ -278,6 +283,10 @@ class BatchParameterEditorWindow(forms.WPFWindow):
         self.ValidateButton.IsEnabled = editable
         self.PreviewButton.IsEnabled = editable
         self.ApplyButton.IsEnabled = editable
+
+        can_rename, rename_tooltip = self.vm.can_rename_selected_parameter()
+        self.RenameValueButton.IsEnabled = can_rename
+        self.RenameValueButton.ToolTip = rename_tooltip
 
         if not editable:
             self.NewValueTextBox.ToolTip = param.ReadOnlyExplanation
@@ -524,6 +533,42 @@ class BatchParameterEditorWindow(forms.WPFWindow):
             self._sync_footer()
 
         self._run_revit_action(_do_validate_and_apply)
+
+    def _on_rename_value_clicked(self, sender, args):
+        can_rename, reason = self.vm.can_rename_selected_parameter()
+        if not can_rename or self.vm.selected_parameter is None:
+            MessageBox.Show(
+                self,
+                reason,
+                u"Rename Parameter Values",
+                MessageBoxButton.OK,
+                MessageBoxImage.Information,
+            )
+            return
+
+        try:
+            from UI.RenameValueWindow import RenameValueWindow
+            from ViewModels.rename_value_viewmodel import RenameValueViewModel
+        except ImportError:
+            from lib.UI.RenameValueWindow import RenameValueWindow
+            from lib.ViewModels.rename_value_viewmodel import RenameValueViewModel
+
+        rename_vm = RenameValueViewModel(self.vm.selected_parameter)
+        dialog = RenameValueWindow(viewmodel=rename_vm, owner=self)
+        dialog.ShowDialog()
+
+        if not dialog.is_confirmed or not dialog.target_value_map:
+            return
+
+        target_value_map = dict(dialog.target_value_map)
+
+        def _do_apply_rename():
+            self.vm.execute_per_target_rename(target_value_map)
+            self.ParameterGrid.Items.Refresh()
+            self._sync_detail_and_edit_panels(reset_input_box=False)
+            self._sync_footer()
+
+        self._run_revit_action(_do_apply_rename)
 
     def _on_cancel_edit_clicked(self, sender, args):
         self.NewValueTextBox.Text = u""

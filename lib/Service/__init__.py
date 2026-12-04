@@ -10,6 +10,7 @@ from .selection_service import SelectionService, SelectionSnapshot
 from .parameter_classifier import ParameterClassification, ParameterClassifier
 from .parameter_collector import ParameterCollectorService, extract_parameter_value
 from .parameter_editor import ParameterEditorService, ParameterValidator
+from .text_transform_service import TextTransformService, apply_case_format, strip_diacritics
 
 __all__ = [
     "RoomServices",
@@ -21,4 +22,7 @@ __all__ = [
     "extract_parameter_value",
     "ParameterValidator",
     "ParameterEditorService",
+    "TextTransformService",
+    "apply_case_format",
+    "strip_diacritics",
 ]

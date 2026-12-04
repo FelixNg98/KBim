@@ -315,6 +315,37 @@ class BatchParameterViewModel(object):
     def execute_apply(self, raw_input):
         """Execute the batch parameter edit inside a Revit Transaction and update counters."""
         result = self.editor_service.apply_edit(self.selected_parameter, raw_input)
+        return self._record_edit_result(result)
+
+    def can_rename_selected_parameter(self):
+        """Return (can_rename, reason_text) for enabling the Rename Value button."""
+        param = self.selected_parameter
+        if param is None:
+            return False, u"Select a String (text) parameter to rename its values."
+        if param.IsReadOnly:
+            return False, param.ReadOnlyExplanation
+        if param.StorageType != u"String":
+            return (
+                False,
+                u"Rename Value (Find & Replace, Prefix, Suffix, Text Format) is only available "
+                u"for String (text) parameters (selected: {}).".format(param.StorageType),
+            )
+        return (
+            True,
+            u"Open Rename Value tool for '{}' (Find & Replace, Prefix, Suffix, Text Formatting).".format(
+                param.ParameterName
+            ),
+        )
+
+    def execute_per_target_rename(self, target_value_map):
+        """Execute per-target renamed String values inside a Revit Transaction and update counters."""
+        result = self.editor_service.apply_per_target_string_edits(
+            self.selected_parameter,
+            target_value_map,
+        )
+        return self._record_edit_result(result)
+
+    def _record_edit_result(self, result):
         self.status_message = result.status_message
         self.current_preview = None
 

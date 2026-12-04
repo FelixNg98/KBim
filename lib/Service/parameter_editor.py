@@ -693,3 +693,239 @@ class ParameterEditorService(object):
             status_message=status_msg,
             records=records,
         )
+
+    def apply_per_target_string_edits(
+        self,
+        parameter_item,
+        target_value_map,
+        transaction_title=None,
+    ):
+        """Apply distinct new string values per Element (or unique ElementType) in one Transaction.
+
+        Args:
+            parameter_item: Editable String ParameterItem.
+            target_value_map: dict mapping target_id_value -> new unicode string value.
+            transaction_title: Optional custom Revit Transaction title.
+
+        Returns:
+            EditResult
+        """
+        if parameter_item is None:
+            return EditResult(
+                parameter_name=u"",
+                scope=u"",
+                succeeded=False,
+                status_message=u"No parameter selected.",
+            )
+
+        if parameter_item.IsReadOnly:
+            return EditResult(
+                parameter_name=parameter_item.ParameterName,
+                scope=parameter_item.Scope,
+                succeeded=False,
+                skipped_count=len(parameter_item.target_bindings),
+                status_message=u"Cannot rename Read-only parameter '{}': {}".format(
+                    parameter_item.ParameterName,
+                    parameter_item.ReadOnlyExplanation,
+                ),
+            )
+
+        if parameter_item.StorageType != u"String":
+            return EditResult(
+                parameter_name=parameter_item.ParameterName,
+                scope=parameter_item.Scope,
+                succeeded=False,
+                skipped_count=len(parameter_item.target_bindings),
+                status_message=(
+                    u"Rename Value is supported only for String (text) parameters "
+                    u"(selected StorageType: '{}')."
+                ).format(parameter_item.StorageType),
+            )
+
+        if not target_value_map:
+            return EditResult(
+                parameter_name=parameter_item.ParameterName,
+                scope=parameter_item.Scope,
+                succeeded=False,
+                skipped_count=len(parameter_item.target_bindings),
+                status_message=u"No value changes to apply for '{}'.".format(
+                    parameter_item.ParameterName
+                ),
+            )
+
+        if self.doc is None or self.db is None or not hasattr(self.db, "Transaction"):
+            return EditResult(
+                parameter_name=parameter_item.ParameterName,
+                scope=parameter_item.Scope,
+                succeeded=False,
+                failed_count=len(target_value_map),
+                status_message=u"Active Revit Document or Transaction API is unavailable.",
+            )
+
+        # Pre-check if any writable target actually changes before opening a Transaction
+        planned_writes = []
+        seen_check_ids = set()
+        for binding in parameter_item.target_bindings:
+            owner = binding.owner
+            target_id = owner.type_id_value if parameter_item.IsTypeScope else owner.id_value
+            if parameter_item.IsTypeScope:
+                if target_id in seen_check_ids:
+                    continue
+                seen_check_ids.add(target_id)
+            if target_id not in target_value_map:
+                continue
+            if getattr(binding.parameter, "IsReadOnly", True):
+                continue
+            new_text = to_text(target_value_map[target_id])
+            if new_text != binding.display_value:
+                planned_writes.append((binding, target_id, new_text))
+
+        if not planned_writes:
+            return EditResult(
+                parameter_name=parameter_item.ParameterName,
+                scope=parameter_item.Scope,
+                succeeded=False,
+                skipped_count=len(parameter_item.target_bindings),
+                status_message=u"No editable values changed for '{}'.".format(
+                    parameter_item.ParameterName
+                ),
+            )
+
+        tx_name = to_text(
+            transaction_title
+            or u"Batch Rename Parameter Values: {}".format(parameter_item.ParameterName)
+        )
+        tx = self.db.Transaction(self.doc, tx_name)
+
+        modified_count = 0
+        modified_type_count = 0
+        affected_instances = 0
+        skipped_count = 0
+        failed_count = 0
+        records = []
+        written_type_ids = set()
+
+        tx.Start()
+        try:
+            for binding in parameter_item.target_bindings:
+                param = binding.parameter
+                owner = binding.owner
+
+                if parameter_item.IsTypeScope:
+                    target_id = owner.type_id_value
+                    if target_id in written_type_ids:
+                        continue
+                    written_type_ids.add(target_id)
+                    label = owner.DisplayLabel
+                    inst_impact = owner.SelectedInstanceCount
+                else:
+                    target_id = owner.id_value
+                    label = owner.DisplayLabel
+                    inst_impact = 1
+
+                if getattr(param, "IsReadOnly", True):
+                    skipped_count += 1
+                    records.append((label, u"Skipped", u"Parameter is Read-only."))
+                    continue
+
+                if target_id not in target_value_map:
+                    skipped_count += 1
+                    records.append((label, u"Skipped", u"Unchanged."))
+                    continue
+
+                new_val = to_text(target_value_map[target_id])
+                if new_val == binding.display_value:
+                    skipped_count += 1
+                    records.append((label, u"Skipped", u"Unchanged."))
+                    continue
+
+                try:
+                    set_ok = param.Set(new_val)
+                    if set_ok is False:
+                        failed_count += 1
+                        records.append(
+                            (
+                                label,
+                                u"Failed",
+                                u"Revit rejected value '{}'.".format(new_val),
+                            )
+                        )
+                    else:
+                        modified_count += 1
+                        affected_instances += inst_impact
+                        if parameter_item.IsTypeScope:
+                            modified_type_count += 1
+                        records.append((label, u"Modified", new_val))
+                except Exception as ex:
+                    failed_count += 1
+                    records.append((label, u"Failed", to_text(ex)))
+
+            if modified_count > 0:
+                tx.Commit()
+            else:
+                if tx.HasStarted():
+                    tx.RollBack()
+        except Exception as outer_ex:
+            if tx.HasStarted():
+                tx.RollBack()
+            return EditResult(
+                parameter_name=parameter_item.ParameterName,
+                scope=parameter_item.Scope,
+                succeeded=False,
+                modified_count=0,
+                modified_type_count=0,
+                affected_instance_count=0,
+                skipped_count=skipped_count,
+                failed_count=max(failed_count, 1),
+                status_message=u"Transaction rolled back due to error: {}".format(
+                    to_text(outer_ex)
+                ),
+                records=records,
+            )
+
+        if modified_count > 0:
+            parameter_item.refresh_cached_values(
+                lambda p: extract_parameter_value(self.doc, p, self.db)
+            )
+
+        if parameter_item.IsTypeScope:
+            if modified_type_count > 0:
+                status_msg = (
+                    u"Renamed '{}' on {} unique Type(s) (affecting {} selected Instance(s))."
+                ).format(
+                    parameter_item.ParameterName,
+                    modified_type_count,
+                    affected_instances,
+                )
+            else:
+                status_msg = u"No Element Types were renamed for '{}'.".format(
+                    parameter_item.ParameterName
+                )
+        else:
+            if modified_count > 0:
+                status_msg = u"Renamed '{}' on {} selected Element(s).".format(
+                    parameter_item.ParameterName,
+                    modified_count,
+                )
+            else:
+                status_msg = u"No Elements were renamed for '{}'.".format(
+                    parameter_item.ParameterName
+                )
+
+        if failed_count > 0:
+            status_msg += u" ({} failed)".format(failed_count)
+        if skipped_count > 0:
+            status_msg += u" ({} skipped)".format(skipped_count)
+
+        return EditResult(
+            parameter_name=parameter_item.ParameterName,
+            scope=parameter_item.Scope,
+            succeeded=(modified_count > 0),
+            modified_count=modified_count,
+            modified_type_count=modified_type_count,
+            affected_instance_count=affected_instances,
+            skipped_count=skipped_count,
+            failed_count=failed_count,
+            status_message=status_msg,
+            records=records,
+        )

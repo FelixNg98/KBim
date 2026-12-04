@@ -9,9 +9,11 @@ from .batch_parameter_viewmodel import (
     STORAGE_FILTER_OPTIONS,
     BatchParameterViewModel,
 )
+from .rename_value_viewmodel import RenameValueViewModel
 
 __all__ = [
     "BatchParameterViewModel",
+    "RenameValueViewModel",
     "FILTER_ALL",
     "SCOPE_FILTER_OPTIONS",
     "STORAGE_FILTER_OPTIONS",

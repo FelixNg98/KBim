@@ -39,10 +39,12 @@ def _purge_bpe_modules():
         "Service.parameter_classifier",
         "Service.parameter_collector",
         "Service.parameter_editor",
+        "Service.text_transform_service",
         "Service.parameter_value_service",
         "Service.parameter_validation_service",
         "Service.parameter_combine_service",
         "UI.BatchParameterEditorWindow",
+        "UI.RenameValueWindow",
         "UI.ParaValueCombinerWindow",
         "UI.RevitExternalEventHandler",
     )

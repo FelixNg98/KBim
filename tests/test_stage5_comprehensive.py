@@ -15,6 +15,7 @@ PUSHBUTTON_DIR = os.path.join(
     REPO_ROOT,
     "KTool.tab",
     "Analysis.panel",
+    "col3.stack",
     "BatchParameterEditor.pushbutton",
 )
 

@@ -12,6 +12,11 @@ try:
 except ImportError:
     BatchParameterEditorWindow = None
 
+try:
+    from .RenameValueWindow import RenameValueWindow
+except ImportError:
+    RenameValueWindow = None
+
 from .RevitExternalEventHandler import (
     BatchParameterExternalHandler,
     create_external_event_bridge,
@@ -21,6 +26,7 @@ __all__ = [
     "RoomSelectorWindow",
     "report_and_select_results",
     "BatchParameterEditorWindow",
+    "RenameValueWindow",
     "BatchParameterExternalHandler",
     "create_external_event_bridge",
 ]
