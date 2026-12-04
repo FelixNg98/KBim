@@ -2,4 +2,6 @@ layout:
   - Test
   - Datum
   - Model
+  - Select
+  - Edit
   - Analysis
