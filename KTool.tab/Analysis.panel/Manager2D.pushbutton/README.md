@@ -5,7 +5,7 @@
 - **Detail Items** (`BuiltInCategory.OST_DetailComponents`)
 - **Detail Groups** (`BuiltInCategory.OST_IOSDetailGroups` and `OST_IOSAttachedDetailGroups`)
 - **CAD Files** (`ImportInstance` — clearly distinguishing **CAD Link** vs **CAD Import** via `IsLinked`, and noting **Current View Only** vs **3D / Model Space** via `ViewSpecific`)
-- **Annotations** (Text Notes, Dimensions & Spot Dimensions, Generic Annotations, Independent/Spatial Tags, and Filled/Masking Regions)
+- **Annotations** (Generic Annotations: `BuiltInCategory.OST_GenericAnnotation`)
 
 For each element, it extracts `ElementId`, `Category`, `Family Name`, `Type Name`, `OwnerView` (`3D / Model Space` when `OwnerViewId == ElementId.InvalidElementId`), and Sheet placement status (`Sheet Number` when placed on one or more Sheets, or `Not on Sheet`).
 
@@ -42,9 +42,9 @@ For each element, it extracts `ElementId`, `Category`, `Family Name`, `Type Name
 - **Engines:** Compatible with **IronPython 2.7** and **CPython 3** on pyRevit (`__persistentengine__ = True` modeless window via `IExternalEventHandler`).
 - **API & Category Notes:**
   - `ViewSheet` is collected inside the single `OfClass(DB.View)` query (avoiding a duplicate sheet scan). Type and View/Sheet metadata are cached per unique `ElementId` for fast large-model scanning.
-  - `FilledRegion` is collected before `OST_DetailComponents` and deduplicated because Revit assigns `FilledRegion` elements to `OST_DetailComponents`. Instance property `FilledRegion.IsMasking` is checked first so opaque Filled Regions (`FilledRegionType.IsMasking == True`) are not mislabeled as Masking Regions.
-  - Dimensions use `ElementMulticategoryFilter` (`OST_Dimensions`, `OST_SpotElevations`, `OST_SpotCoordinates`, `OST_SpotSlopes`) to avoid pulling internal sketch constraints (`OST_Constraints`).
-  - Orphaned tags (`IsOrphaned`) and nested shared family instances (`SuperComponent`) are flagged in the `Notes` column.
+  - `FilledRegion` / Masking Region elements are excluded when scanning `OST_DetailComponents` (Detail Items) because Revit assigns `FilledRegion` elements to `OST_DetailComponents`.
+  - Under **Annotations**, only `OST_GenericAnnotation` (Generic Annotations) is scanned; Text Notes, Dimensions, Tags, and Filled/Masking Regions are intentionally excluded.
+  - Nested shared family instances (`SuperComponent`) are flagged in the `Notes` column.
   - Multi-document safety: switching active Revit tabs blocks accidental `Select`/`Navigate`/`Delete` against a stale document; pressing **Refresh (`F5`)** adopts the newly active document.
   - Pinned elements, nested shared families, or elements inside a `Group` cannot be deleted directly; batch delete runs inside a `SubTransaction`, omits redundant group members when their parent group is selected, falls back per-element on failure, and rolls back empty transactions if nothing was deleted.
   - Shortcuts: `F5` (Refresh), `Ctrl+F` (Search), `Esc` (Clear search), `Enter` (Navigate/Zoom), `Delete` (Delete selected).

@@ -635,6 +635,17 @@ def _build_sample_doc():
             super_component=host_di,
         )
     )
+    # 7. Generic Annotation placed directly on Sheet A101
+    doc.add(
+        FakeElement(
+            1015,
+            name=u"North Arrow 1",
+            category_name=u"Generic Annotations",
+            type_id=108,
+            owner_view_id=20,  # Placed directly on Sheet A101!
+            bic=FakeBuiltInCategory.OST_GenericAnnotation,
+        )
+    )
 
     return doc, FakeUIDoc(doc, active_view=view_sec)
 
@@ -650,12 +661,16 @@ class TestManager2DScanner(unittest.TestCase):
         self.assertIn("FakeView", self.doc.collector_classes)
         self.assertNotIn("FakeViewSheet", self.doc.collector_classes)
 
-    def test_scan_classification_dedup_and_filled_region_masking_fix(self):
-        # 1010 (OST_Constraints) excluded; 1001..1009, 1011..1014 = 13 items
-        self.assertEqual(len(self.items), 13)
-        self.assertNotIn(1010, self.by_id)
+    def test_scan_classification_dedup_and_generic_annotations_only(self):
+        # Excluded: FilledRegions (1002, 1003), TextNote (1008), Dimensions (1009),
+        # Constraints (1010), Tags (1012, 1013).
+        # Included: Detail Items (1001, 1005, 1014), Detail Group (1004),
+        # CAD Files (1006, 1007), Generic Annotations (1011, 1015) = 8 items.
+        self.assertEqual(len(self.items), 8)
+        for excluded_id in (1002, 1003, 1008, 1009, 1010, 1012, 1013):
+            self.assertNotIn(excluded_id, self.by_id)
 
-        # Detail Items & Nested shared family flag
+        # Detail Items & Nested shared family flag (FilledRegions must NOT leak into Detail Items)
         self.assertEqual(self.by_id[1001].Group, models.GROUP_DETAIL_ITEMS)
         self.assertEqual(self.by_id[1001].FamilyName, u"M_Metal Stud Section")
         self.assertEqual(self.by_id[1001].TypeName, u"Steel Stud 92mm")
@@ -663,15 +678,6 @@ class TestManager2DScanner(unittest.TestCase):
 
         self.assertTrue(self.by_id[1014].IsNested)
         self.assertIn(u"Nested", self.by_id[1014].Notes)
-
-        # Opaque Filled Region (instance IsMasking=False, type IsMasking=True) MUST stay Filled Region!
-        self.assertEqual(self.by_id[1002].Group, models.GROUP_ANNOTATIONS)
-        self.assertEqual(self.by_id[1002].Category, u"Filled Regions")
-        self.assertEqual(self.by_id[1002].FamilyName, u"Filled Region")
-
-        # True Masking Region (instance IsMasking=True)
-        self.assertEqual(self.by_id[1003].Group, models.GROUP_ANNOTATIONS)
-        self.assertEqual(self.by_id[1003].FamilyName, u"Masking Region")
 
         # Detail Groups & Group membership note
         self.assertEqual(self.by_id[1004].Group, models.GROUP_DETAIL_GROUPS)
@@ -696,9 +702,12 @@ class TestManager2DScanner(unittest.TestCase):
         self.assertIn(u"CAD Import", cad_import.Notes)
         self.assertIn(models.MODEL_SPACE_LABEL, cad_import.Notes)
 
-        # Orphaned tag detection
-        self.assertIn(u"Orphaned", self.by_id[1012].Notes)
-        self.assertNotIn(u"Orphaned", self.by_id[1013].Notes)
+        # Generic Annotations only under Annotations group
+        ann_items = [it for it in self.items if it.Group == models.GROUP_ANNOTATIONS]
+        self.assertEqual(sorted([it.ElementIdValue for it in ann_items]), [1011, 1015])
+        self.assertEqual(self.by_id[1011].Category, u"Generic Annotations")
+        self.assertEqual(self.by_id[1011].FamilyName, u"M_North Arrow")
+        self.assertEqual(self.by_id[1011].TypeName, u"North Arrow 1")
 
     def test_legacy_cad_import_symbol_name_fallback(self):
         doc = FakeDoc()
@@ -727,18 +736,18 @@ class TestManager2DScanner(unittest.TestCase):
         self.assertEqual(self.by_id[1001].ViewType, u"Floor Plan")
 
         # Section A-A not placed on sheet
-        self.assertFalse(self.by_id[1003].OnSheet)
-        self.assertEqual(self.by_id[1003].SheetStatus, u"Not on Sheet")
+        self.assertFalse(self.by_id[1004].OnSheet)
+        self.assertEqual(self.by_id[1004].SheetStatus, u"Not on Sheet")
 
         # Legend placed on A101 and A102
         self.assertTrue(self.by_id[1011].OnSheet)
         self.assertEqual(self.by_id[1011].SheetNumber, u"A101, A102")
 
-        # TextNote placed directly on Sheet A101 -> ViewName includes sheet number!
-        self.assertTrue(self.by_id[1008].OnSheet)
-        self.assertEqual(self.by_id[1008].SheetNumber, u"A101")
-        self.assertEqual(self.by_id[1008].ViewType, u"Drawing Sheet")
-        self.assertEqual(self.by_id[1008].ViewName, u"A101 - Level 1 Plan")
+        # Generic Annotation placed directly on Sheet A101 -> ViewName includes sheet number!
+        self.assertTrue(self.by_id[1015].OnSheet)
+        self.assertEqual(self.by_id[1015].SheetNumber, u"A101")
+        self.assertEqual(self.by_id[1015].ViewType, u"Drawing Sheet")
+        self.assertEqual(self.by_id[1015].ViewName, u"A101 - Level 1 Plan")
 
         # CAD Import with InvalidElementId -> 3D / Model Space
         self.assertFalse(self.by_id[1007].OnSheet)
@@ -747,11 +756,11 @@ class TestManager2DScanner(unittest.TestCase):
 
     def test_filtering_and_group_counts(self):
         counts = scanner.compute_group_counts(self.items)
-        self.assertEqual(counts["total"], 13)
+        self.assertEqual(counts["total"], 8)
         self.assertEqual(counts[models.GROUP_DETAIL_ITEMS], 3)
         self.assertEqual(counts[models.GROUP_DETAIL_GROUPS], 1)
         self.assertEqual(counts[models.GROUP_CAD_FILES], 2)
-        self.assertEqual(counts[models.GROUP_ANNOTATIONS], 7)
+        self.assertEqual(counts[models.GROUP_ANNOTATIONS], 2)
 
         # Empty enabled_groups fast path
         self.assertEqual(scanner.filter_2d_items(self.items, enabled_groups=[]), [])

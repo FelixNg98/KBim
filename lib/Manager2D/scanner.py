@@ -511,41 +511,8 @@ def _get_type_meta(
     return meta
 
 
-def _is_masking_filled_region(fr, fr_type):
-    """Distinguish true Masking Region from opaque Filled Region.
-
-    In Revit API, ``FilledRegion.IsMasking`` (instance) identifies whether the
-    placed element is a Masking Region, whereas ``FilledRegionType.IsMasking``
-    also returns True for regular Filled Regions with an opaque background.
-    """
-    if hasattr(fr, "IsMasking"):
-        try:
-            return bool(fr.IsMasking)
-        except Exception:
-            pass
-    if fr_type is not None and hasattr(fr_type, "IsMasking"):
-        try:
-            return bool(fr_type.IsMasking)
-        except Exception:
-            pass
-    return False
-
-
-def _format_text_preview(elem):
-    """Return concise single-line preview for TextNote elements."""
-    raw = to_text(getattr(elem, "Text", u""))
-    if not raw:
-        return u""
-    normalized = u" ".join(raw.split())
-    if not normalized:
-        return u""
-    if len(normalized) > 45:
-        normalized = normalized[:42] + u"..."
-    return u'Text: "{}"'.format(normalized)
-
-
 def scan_2d_elements(doc, db_module=None):
-    """Scan active Revit document for Detail Items, Detail Groups, CAD Files, and Annotations."""
+    """Scan active Revit document for Detail Items, Detail Groups, CAD Files, and Generic Annotations."""
     db = get_db(db_module)
     if doc is None or db is None:
         return []
@@ -713,35 +680,15 @@ def scan_2d_elements(doc, db_module=None):
                 type_override=type_label,
             )
 
-    # 2. Filled Regions BEFORE OST_DetailComponents (Revit assigns FilledRegion to OST_DetailComponents;
-    #    recording them in seen_ids first prevents double-counting under Detail Items).
-    for fr in _collect_by_class(doc, getattr(db, "FilledRegion", None), db):
-        eid = getattr(fr, "Id", None)
-        eid_val = id_val_fn(eid)
-        if eid_val == -1 or eid_val in seen_ids:
-            continue
-        seen_ids.add(eid_val)
-
-        tid_val, fr_type = _get_element_type(doc, fr, type_cache, id_val_fn)
-        is_masking = _is_masking_filled_region(fr, fr_type)
-        fam_label = u"Masking Region" if is_masking else u"Filled Region"
-        _append_item(
-            fr,
-            eid,
-            eid_val,
-            GROUP_ANNOTATIONS,
-            tid_val,
-            fr_type,
-            category_override=u"Filled Regions",
-            family_override=fam_label,
-            extra_notes=(fam_label,),
-        )
-
-    # 3. Detail Items (OST_DetailComponents, excluding already-seen Filled Regions)
+    # 2. Detail Items (OST_DetailComponents, excluding FilledRegion / Masking Region
+    #    which Revit also assigns to OST_DetailComponents).
+    filled_region_cls = getattr(db, "FilledRegion", None)
     if bic_enum is not None:
         for di in _collect_by_category(
             doc, getattr(bic_enum, "OST_DetailComponents", None), db
         ):
+            if filled_region_cls is not None and isinstance(di, filled_region_cls):
+                continue
             eid = getattr(di, "Id", None)
             eid_val = id_val_fn(eid)
             if eid_val == -1 or eid_val in seen_ids:
@@ -759,7 +706,7 @@ def scan_2d_elements(doc, db_module=None):
                 check_super_component=True,
             )
 
-    # 4. CAD Files (ImportInstance — distinguish IsLinked vs Import & ViewSpecific)
+    # 3. CAD Files (ImportInstance — distinguish IsLinked vs Import & ViewSpecific)
     for cad in _collect_by_class(doc, getattr(db, "ImportInstance", None), db):
         eid = getattr(cad, "Id", None)
         eid_val = id_val_fn(eid)
@@ -799,54 +746,7 @@ def scan_2d_elements(doc, db_module=None):
             extra_notes=(cad_kind, placement_note),
         )
 
-    # 5a. Annotations: Text Notes
-    for tn in _collect_by_class(doc, getattr(db, "TextNote", None), db):
-        eid = getattr(tn, "Id", None)
-        eid_val = id_val_fn(eid)
-        if eid_val == -1 or eid_val in seen_ids:
-            continue
-        seen_ids.add(eid_val)
-
-        tid_val, tn_type = _get_element_type(doc, tn, type_cache, id_val_fn)
-        preview = _format_text_preview(tn)
-        _append_item(
-            tn,
-            eid,
-            eid_val,
-            GROUP_ANNOTATIONS,
-            tid_val,
-            tn_type,
-            category_override=u"Text Notes",
-            family_override=u"Text",
-            extra_notes=(preview,) if preview else None,
-        )
-
-    # 5b. Annotations: Dimensions & Spot Annotations (exclude internal OST_Constraints)
-    if bic_enum is not None:
-        dim_bics = [
-            getattr(bic_enum, "OST_Dimensions", None),
-            getattr(bic_enum, "OST_SpotElevations", None),
-            getattr(bic_enum, "OST_SpotCoordinates", None),
-            getattr(bic_enum, "OST_SpotSlopes", None),
-        ]
-        for dim in _collect_by_categories(doc, dim_bics, db):
-            eid = getattr(dim, "Id", None)
-            eid_val = id_val_fn(eid)
-            if eid_val == -1 or eid_val in seen_ids:
-                continue
-            seen_ids.add(eid_val)
-
-            tid_val, dim_type = _get_element_type(doc, dim, type_cache, id_val_fn)
-            _append_item(
-                dim,
-                eid,
-                eid_val,
-                GROUP_ANNOTATIONS,
-                tid_val,
-                dim_type,
-            )
-
-    # 5c. Annotations: Generic Annotations
+    # 4. Annotations: Generic Annotations only (OST_GenericAnnotation)
     if bic_enum is not None:
         for ga in _collect_by_category(
             doc, getattr(bic_enum, "OST_GenericAnnotation", None), db
@@ -866,27 +766,6 @@ def scan_2d_elements(doc, db_module=None):
                 tid_val,
                 ga_type,
                 check_super_component=True,
-            )
-
-    # 5d. Annotations: Tags (IndependentTag + SpatialElementTag)
-    for tag_cls_name in ("IndependentTag", "SpatialElementTag"):
-        for tag in _collect_by_class(doc, getattr(db, tag_cls_name, None), db):
-            eid = getattr(tag, "Id", None)
-            eid_val = id_val_fn(eid)
-            if eid_val == -1 or eid_val in seen_ids:
-                continue
-            seen_ids.add(eid_val)
-
-            tid_val, tag_type = _get_element_type(doc, tag, type_cache, id_val_fn)
-            is_orphaned = bool(getattr(tag, "IsOrphaned", False))
-            _append_item(
-                tag,
-                eid,
-                eid_val,
-                GROUP_ANNOTATIONS,
-                tid_val,
-                tag_type,
-                extra_notes=(u"Orphaned",) if is_orphaned else None,
             )
 
     items.sort(

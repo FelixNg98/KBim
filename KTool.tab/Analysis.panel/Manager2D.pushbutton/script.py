@@ -12,7 +12,7 @@ exporting, and cleaning up 2D elements across the entire Revit model:
 - Detail Items (OST_DetailComponents)
 - Detail Groups (OST_IOSDetailGroups / OST_IOSAttachedDetailGroups)
 - CAD Files (ImportInstance: CAD Link vs CAD Import, Current View Only)
-- Annotations (Text Notes, Dimensions, Generic Annotations, Tags, Filled Regions)
+- Annotations (Generic Annotations: OST_GenericAnnotation)
 ________________________________________________________________
 Author: KTool"""
 
