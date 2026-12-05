@@ -1,37 +1,113 @@
 # -*- coding: utf-8 -*-
 """Revit API helper utilities for Why Not Here?"""
 
-from System.Collections.Generic import List
+try:
+    from System.Collections.Generic import List
+except ImportError:
+    List = None
 
-from Autodesk.Revit.DB import (
-    BoundingBoxXYZ,
-    BuiltInCategory,
-    BuiltInParameter,
-    ElementId,
-    FilteredElementCollector,
-    Options,
-    PlanViewPlane,
-    RevitLinkInstance,
-    Transaction,
-    TransactionStatus,
-    View,
-    ViewPlan,
-    XYZ,
-)
-from Autodesk.Revit.Exceptions import OperationCanceledException
-from Autodesk.Revit.UI.Selection import ObjectType
+try:
+    import Autodesk.Revit.DB as DB
+    from Autodesk.Revit.DB import (
+        BoundingBoxXYZ,
+        BuiltInCategory,
+        BuiltInParameter,
+        ElementId,
+        FilteredElementCollector,
+        Options,
+        PlanViewPlane,
+        PlanViewRange,
+        RevitLinkInstance,
+        Transaction,
+        TransactionGroup,
+        TransactionStatus,
+        View,
+        ViewPlan,
+        ViewType,
+        XYZ,
+    )
+    from Autodesk.Revit.Exceptions import OperationCanceledException
+    from Autodesk.Revit.UI.Selection import ObjectType
+    HAS_REVIT_API = True
+except ImportError:
+    DB = None
+    BoundingBoxXYZ = None
+    BuiltInCategory = None
+    BuiltInParameter = None
+    ElementId = None
+    FilteredElementCollector = None
+    Options = None
+    PlanViewPlane = None
+    PlanViewRange = None
+    RevitLinkInstance = None
+    Transaction = None
+    TransactionGroup = None
+    TransactionStatus = None
+    View = None
+    ViewPlan = None
+    ViewType = None
+    XYZ = None
+    OperationCanceledException = Exception
+    ObjectType = None
+    HAS_REVIT_API = False
 
-from pyrevit import forms, revit
+try:
+    from pyrevit import forms, revit
+except ImportError:
+    forms = None
+    revit = None
 
-from models import (
-    DISCIPLINE_ARCHITECTURAL_VALUE,
-    DISCIPLINE_COORDINATION_VALUE,
-    ElementTarget,
-    MEP_DISCIPLINE_TARGET_VIEW_TYPES,
-    SUPPORTED_TARGET_VIEW_TYPES,
-    ViewChoice,
-)
+try:
+    from Service.revit_compat import (
+        create_element_id,
+        from_internal_length,
+        get_category_name,
+        get_element_name,
+        get_id_value,
+        get_length_unit_symbol,
+        is_invalid_element_id,
+        to_text,
+    )
+except ImportError:
+    from lib.Service.revit_compat import (
+        create_element_id,
+        from_internal_length,
+        get_category_name,
+        get_element_name,
+        get_id_value,
+        get_length_unit_symbol,
+        is_invalid_element_id,
+        to_text,
+    )
 
+try:
+    from WhyNotHere.models import (
+        DISCIPLINE_ARCHITECTURAL_VALUE,
+        DISCIPLINE_COORDINATION_VALUE,
+        ElementTarget,
+        MEP_DISCIPLINE_TARGET_VIEW_TYPES,
+        SUPPORTED_TARGET_VIEW_TYPES,
+        ViewChoice,
+        ViewType as ModelViewType,
+    )
+except ImportError:
+    from lib.WhyNotHere.models import (
+        DISCIPLINE_ARCHITECTURAL_VALUE,
+        DISCIPLINE_COORDINATION_VALUE,
+        ElementTarget,
+        MEP_DISCIPLINE_TARGET_VIEW_TYPES,
+        SUPPORTED_TARGET_VIEW_TYPES,
+        ViewChoice,
+        ViewType as ModelViewType,
+    )
+
+if ViewType is None:
+    ViewType = ModelViewType
+
+
+# -----------------------------------------------------------------------------
+# Document, Object Validity & ElementId Helpers
+# -----------------------------------------------------------------------------
 
 def get_active_uidoc(uiapp=None):
     """Always fetch the current ActiveUIDocument dynamically (safe for persistent engine)."""
@@ -40,10 +116,12 @@ def get_active_uidoc(uiapp=None):
             return uiapp.ActiveUIDocument
         except Exception:
             pass
-    try:
-        return revit.uidoc
-    except Exception:
-        return None
+    if revit is not None:
+        try:
+            return revit.uidoc
+        except Exception:
+            pass
+    return None
 
 
 def get_active_doc(uiapp=None):
@@ -55,59 +133,95 @@ def require_active_uidoc_and_doc():
     uidoc = get_active_uidoc()
     revit_doc = uidoc.Document if uidoc else None
     if uidoc is None or revit_doc is None:
-        forms.alert(
-            "No active Revit document was found. Open a project and run this tool again.",
-            exitscript=True
-        )
+        if forms is not None:
+            forms.alert(
+                "No active Revit document was found. Open a project and run this tool again.",
+                exitscript=True
+            )
+        raise RuntimeError("No active Revit document found.")
     return uidoc, revit_doc
 
 
-def get_element_id_value(element_id):
-    if element_id is None:
-        return -1
-    try:
-        return element_id.Value
-    except Exception:
+def is_valid_object(obj):
+    """Return True if a Revit API object is non-None and not deleted/disposed."""
+    if obj is None:
+        return False
+    if hasattr(obj, "IsValidObject"):
         try:
-            return element_id.IntegerValue
+            return bool(obj.IsValidObject)
         except Exception:
-            return int(str(element_id))
+            return False
+    return True
+
+
+def is_valid_target(element_target):
+    if element_target is None:
+        return False
+    if not is_valid_object(element_target.element):
+        return False
+    if element_target.is_linked and not is_valid_object(element_target.link_instance):
+        return False
+    return True
+
+
+def get_element_id_value(element_id):
+    return get_id_value(element_id)
 
 
 def ids_are_equal(first_id, second_id):
     if first_id is None or second_id is None:
         return False
-    return get_element_id_value(first_id) == get_element_id_value(second_id)
+    return get_id_value(first_id) == get_id_value(second_id)
 
 
 def id_is_valid(element_id):
-    if element_id is None:
-        return False
-    return get_element_id_value(element_id) != get_element_id_value(ElementId.InvalidElementId)
+    return not is_invalid_element_id(element_id, db_module=DB)
 
 
 def make_id_list(element_id):
-    ids = List[ElementId]()
-    ids.Add(element_id)
-    return ids
+    if List is not None and ElementId is not None:
+        ids = List[ElementId]()
+        ids.Add(element_id)
+        return ids
+    return [element_id]
 
 
 def make_id_list_from_ids(element_ids):
-    ids = List[ElementId]()
-    for element_id in element_ids:
-        if id_is_valid(element_id):
-            ids.Add(element_id)
-    return ids
+    if List is not None and ElementId is not None:
+        ids = List[ElementId]()
+        for element_id in element_ids:
+            if id_is_valid(element_id):
+                ids.Add(element_id)
+        return ids
+    return [eid for eid in element_ids if id_is_valid(eid)]
 
 
 def make_empty_id_list():
-    return List[ElementId]()
+    if List is not None and ElementId is not None:
+        return List[ElementId]()
+    return []
 
+
+# -----------------------------------------------------------------------------
+# Selection, View Activation & Transactions
+# -----------------------------------------------------------------------------
 
 def clear_selection(uidoc):
     try:
         if uidoc:
             uidoc.Selection.SetElementIds(make_empty_id_list())
+    except Exception:
+        pass
+
+
+def select_element_target(uidoc, element_target):
+    """Select host element in Revit UI (no-op for linked elements)."""
+    if uidoc is None or not is_valid_target(element_target):
+        return
+    if element_target.is_linked:
+        return
+    try:
+        uidoc.Selection.SetElementIds(make_id_list(element_target.element.Id))
     except Exception:
         pass
 
@@ -122,7 +236,7 @@ def refresh_active_view(uidoc):
 
 def activate_target_view(uidoc, target_view):
     try:
-        if uidoc and target_view and (
+        if uidoc and is_valid_object(target_view) and (
             uidoc.ActiveView is None or not ids_are_equal(uidoc.ActiveView.Id, target_view.Id)
         ):
             uidoc.ActiveView = target_view
@@ -130,11 +244,13 @@ def activate_target_view(uidoc, target_view):
         pass
 
 
-def open_and_zoom_target_view(uidoc, target_view, element_target):
-    """Switch to target_view and zoom to the element's bounding box."""
-    if uidoc is None or target_view is None:
+def open_and_zoom_target_view(uidoc, target_view, element_target, select_element=True):
+    """Switch to target_view, optionally select host element, and zoom to its bounding box."""
+    if uidoc is None or not is_valid_object(target_view):
         return False
     activate_target_view(uidoc, target_view)
+    if select_element and is_valid_target(element_target) and not element_target.is_linked:
+        select_element_target(uidoc, element_target)
     refresh_active_view(uidoc)
 
     box = get_transformed_bounding_box(element_target)
@@ -168,17 +284,27 @@ def get_element_and_dependent_ids(element):
 
 
 def run_in_transaction(revit_doc, transaction_name, action_func):
+    """Run action_func inside a guarded Revit Transaction (prevents nested transactions)."""
+    if not is_valid_object(revit_doc):
+        raise RuntimeError("Revit document is no longer valid.")
+    if getattr(revit_doc, "IsModifiable", False):
+        raise RuntimeError(
+            "Revit already has an active transaction in progress. Finish the current command first."
+        )
+    if getattr(revit_doc, "IsReadOnly", False):
+        raise RuntimeError("Revit document is read-only and cannot be modified.")
+
     transaction = Transaction(revit_doc, transaction_name)
     try:
         start_status = transaction.Start()
         if start_status != TransactionStatus.Started:
-            raise Exception("Could not start transaction: {0}".format(transaction_name))
+            raise RuntimeError("Could not start transaction: {0}".format(transaction_name))
 
         result = action_func()
 
         commit_status = transaction.Commit()
         if commit_status != TransactionStatus.Committed:
-            raise Exception("Could not commit transaction: {0}".format(transaction_name))
+            raise RuntimeError("Could not commit transaction: {0}".format(transaction_name))
 
         return result
     except Exception:
@@ -187,19 +313,47 @@ def run_in_transaction(revit_doc, transaction_name, action_func):
         raise
 
 
+def run_in_transaction_group(revit_doc, group_name, action_func):
+    """Group multiple sequential transactions into a single Revit Undo entry."""
+    if not is_valid_object(revit_doc):
+        raise RuntimeError("Revit document is no longer valid.")
+    if getattr(revit_doc, "IsModifiable", False):
+        raise RuntimeError(
+            "Revit already has an active transaction in progress. Finish the current command first."
+        )
+
+    tx_group = TransactionGroup(revit_doc, group_name)
+    try:
+        if tx_group.Start() != TransactionStatus.Started:
+            raise RuntimeError("Could not start transaction group: {0}".format(group_name))
+        result = action_func()
+        tx_group.Assimilate()
+        return result
+    except Exception:
+        try:
+            if tx_group.HasStarted():
+                tx_group.RollBack()
+        except Exception:
+            pass
+        raise
+
+
+# -----------------------------------------------------------------------------
+# Parameter, Category & Unit Formatting Helpers
+# -----------------------------------------------------------------------------
+
 def get_name(revit_doc, element_id):
     if not id_is_valid(element_id):
-        return "None"
+        return u"None"
     element = revit_doc.GetElement(element_id)
     if element is None:
-        return "Missing element {0}".format(get_element_id_value(element_id))
-    try:
-        return element.Name
-    except Exception:
-        return str(element)
+        return u"Missing element {0}".format(get_element_id_value(element_id))
+    return get_element_name(element, db_module=DB)
 
 
 def get_built_in_parameter(parameter_name):
+    if BuiltInParameter is None:
+        return None
     try:
         return getattr(BuiltInParameter, parameter_name)
     except Exception:
@@ -207,15 +361,16 @@ def get_built_in_parameter(parameter_name):
 
 
 def get_parameter_element_id(element, built_in_parameter):
+    invalid_id = ElementId.InvalidElementId if ElementId is not None else None
     if element is None or built_in_parameter is None:
-        return ElementId.InvalidElementId
+        return invalid_id
     try:
         parameter = element.get_Parameter(built_in_parameter)
         if parameter and parameter.HasValue:
             return parameter.AsElementId()
     except Exception:
         pass
-    return ElementId.InvalidElementId
+    return invalid_id
 
 
 def get_parameter_as_integer(parameter):
@@ -227,9 +382,18 @@ def get_parameter_as_integer(parameter):
     return None
 
 
+def get_parameter_as_double(parameter):
+    try:
+        if parameter and parameter.HasValue:
+            return parameter.AsDouble()
+    except Exception:
+        pass
+    return None
+
+
 def get_parameter_raw_label(parameter):
     value = get_parameter_as_integer(parameter)
-    return "None" if value is None else str(value)
+    return u"None" if value is None else to_text(value)
 
 
 def get_parameter_value_label(parameter):
@@ -237,26 +401,21 @@ def get_parameter_value_label(parameter):
         if parameter and parameter.HasValue:
             label = parameter.AsValueString()
             if label:
-                return label
+                return to_text(label)
     except Exception:
         pass
     value = get_parameter_as_integer(parameter)
     if value == DISCIPLINE_ARCHITECTURAL_VALUE:
-        return "Architectural"
+        return u"Architectural"
     if value == DISCIPLINE_COORDINATION_VALUE:
-        return "Coordination"
+        return u"Coordination"
     if value is None:
-        return "Unknown"
-    return str(value)
+        return u"Unknown"
+    return to_text(value)
 
 
 def get_category_label(element):
-    try:
-        if element and element.Category:
-            return element.Category.Name
-    except Exception:
-        pass
-    return "None"
+    return get_category_name(element)
 
 
 def get_category_id_value(element):
@@ -270,15 +429,17 @@ def get_category_id_value(element):
 
 def get_element_class_label(element):
     try:
-        return element.GetType().Name
+        return to_text(element.GetType().Name)
     except Exception:
         try:
-            return element.__class__.__name__
+            return to_text(element.__class__.__name__)
         except Exception:
-            return "Unknown"
+            return u"Unknown"
 
 
 def get_built_in_category_value(category_name):
+    if BuiltInCategory is None:
+        return None
     try:
         return int(getattr(BuiltInCategory, category_name))
     except Exception:
@@ -289,21 +450,53 @@ def get_built_in_category_value(category_name):
 
 
 def internal_feet_to_mm(value):
-    return value * 304.8
+    return float(value) * 304.8
 
 
-def format_mm(value):
-    return "{0:.0f} mm".format(internal_feet_to_mm(value))
+def format_length(revit_doc, internal_feet, db_module=None):
+    """Format an internal-feet length using active project units (falls back to mm)."""
+    db = db_module if db_module is not None else DB
+    if revit_doc is not None and db is not None and hasattr(db, "UnitFormatUtils"):
+        try:
+            units = revit_doc.GetUnits()
+            if units is not None:
+                if hasattr(db, "SpecTypeId") and hasattr(db.SpecTypeId, "Length"):
+                    return to_text(
+                        db.UnitFormatUtils.Format(units, db.SpecTypeId.Length, float(internal_feet), False)
+                    )
+                if hasattr(db, "UnitType") and hasattr(db.UnitType, "UT_Length"):
+                    return to_text(
+                        db.UnitFormatUtils.Format(units, db.UnitType.UT_Length, float(internal_feet), False)
+                    )
+        except Exception:
+            pass
+
+    if revit_doc is not None:
+        try:
+            converted = from_internal_length(revit_doc, internal_feet, db_module=db)
+            symbol = get_length_unit_symbol(revit_doc, db_module=db)
+            if symbol == u"mm":
+                return u"{0:.0f} mm".format(converted)
+            return u"{0:.2f} {1}".format(converted, symbol)
+        except Exception:
+            pass
+
+    return u"{0:.0f} mm".format(internal_feet_to_mm(internal_feet))
 
 
-def format_optional_mm(value):
+def format_mm(value, revit_doc=None):
+    """Backwards-compatible length formatter using project units when doc is provided."""
+    return format_length(revit_doc, value)
+
+
+def format_optional_length(revit_doc, value):
     if value is None:
-        return "Not available"
-    return format_mm(value)
+        return u"Not available"
+    return format_length(revit_doc, value)
 
 
 # -----------------------------------------------------------------------------
-# Selection / Picking
+# Selection / Picking / Element ID Lookup
 # -----------------------------------------------------------------------------
 
 def get_selected_single_element_target(uidoc):
@@ -311,6 +504,8 @@ def get_selected_single_element_target(uidoc):
     if uidoc is None:
         return None
     revit_doc = uidoc.Document
+    if not is_valid_object(revit_doc):
+        return None
     try:
         selected_ids = list(uidoc.Selection.GetElementIds())
     except Exception:
@@ -323,22 +518,54 @@ def get_selected_single_element_target(uidoc):
     return None
 
 
+def get_element_by_id_target(revit_doc, id_text):
+    """Resolve a host element by integer ID string. Returns (ElementTarget, error_message)."""
+    if not is_valid_object(revit_doc):
+        return None, u"Active Revit document is not valid."
+
+    cleaned = to_text(id_text).strip().replace(",", "").replace(" ", "")
+    if not cleaned:
+        return None, u"Enter a valid integer Element ID."
+    try:
+        int_val = int(cleaned)
+    except ValueError:
+        return None, u"'{0}' is not a valid integer Element ID.".format(cleaned)
+
+    try:
+        eid = create_element_id(int_val, db_module=DB)
+        element = revit_doc.GetElement(eid)
+    except Exception as err:
+        return None, u"Could not look up Element ID {0}: {1}".format(int_val, to_text(err))
+
+    if element is None:
+        return None, u"No element with ID {0} exists in the active host document.".format(int_val)
+    if element.Category is None:
+        return None, u"Element ID {0} has no category (it may be a non-graphical system object).".format(int_val)
+    return ElementTarget(revit_doc, element, None), u""
+
+
 def pick_host_element_target(uidoc, exit_on_cancel=False):
     revit_doc = uidoc.Document
     try:
-        with forms.WarningBar(title="Pick one host element to investigate"):
+        if forms is not None:
+            with forms.WarningBar(title="Pick one host element to investigate"):
+                picked_ref = uidoc.Selection.PickObject(
+                    ObjectType.Element,
+                    "Pick one visible host-model element to investigate."
+                )
+        else:
             picked_ref = uidoc.Selection.PickObject(
                 ObjectType.Element,
                 "Pick one visible host-model element to investigate."
             )
     except OperationCanceledException:
-        if exit_on_cancel:
+        if exit_on_cancel and forms is not None:
             forms.alert("Element pick canceled. Nothing was changed.", exitscript=True)
         return None
 
     element = revit_doc.GetElement(picked_ref.ElementId)
     if element is None or element.Category is None:
-        if exit_on_cancel:
+        if exit_on_cancel and forms is not None:
             forms.alert(
                 "The picked item could not be found or has no category.",
                 exitscript=True
@@ -351,7 +578,13 @@ def pick_linked_element_target(uidoc):
     """Pick an element inside a RevitLinkInstance."""
     revit_doc = uidoc.Document
     try:
-        with forms.WarningBar(title="Pick one linked-model element to investigate"):
+        if forms is not None:
+            with forms.WarningBar(title="Pick one linked-model element to investigate"):
+                picked_ref = uidoc.Selection.PickObject(
+                    ObjectType.LinkedElement,
+                    "Pick one visible element inside a Revit link to investigate."
+                )
+        else:
             picked_ref = uidoc.Selection.PickObject(
                 ObjectType.LinkedElement,
                 "Pick one visible element inside a Revit link to investigate."
@@ -371,19 +604,12 @@ def pick_linked_element_target(uidoc):
     return ElementTarget(revit_doc, linked_element, link_instance)
 
 
-def get_initial_element_target(uidoc):
-    selected = get_selected_single_element_target(uidoc)
-    if selected is not None:
-        return selected
-    return pick_host_element_target(uidoc, exit_on_cancel=True)
-
-
 # -----------------------------------------------------------------------------
-# Views & View Templates
+# Views, Ground-Truth Visibility & View Templates
 # -----------------------------------------------------------------------------
 
 def view_can_be_target(view):
-    if view is None:
+    if not is_valid_object(view):
         return False
     try:
         if view.IsTemplate:
@@ -397,20 +623,99 @@ def view_can_be_target(view):
     return True
 
 
+def _get_view_sheet_number(view):
+    bip = get_built_in_parameter("VIEWPORT_SHEET_NUMBER")
+    if bip is None:
+        return u""
+    try:
+        param = view.get_Parameter(bip)
+        if param and param.HasValue:
+            val = param.AsString()
+            if val:
+                return to_text(val).strip()
+    except Exception:
+        pass
+    return u""
+
+
 def collect_target_views(uidoc, revit_doc):
+    """Collect all supported graphical views, including ActiveView and Open UI views metadata."""
     views = []
-    active_view_id = uidoc.ActiveView.Id if uidoc and uidoc.ActiveView else None
+    if not is_valid_object(revit_doc):
+        return views
+
+    active_view_id = None
+    try:
+        if uidoc and uidoc.ActiveView:
+            active_view_id = uidoc.ActiveView.Id
+    except Exception:
+        active_view_id = None
+
+    open_view_id_vals = set()
+    try:
+        if uidoc:
+            for ui_view in uidoc.GetOpenUIViews():
+                open_view_id_vals.add(get_id_value(ui_view.ViewId))
+    except Exception:
+        pass
+
     collector = FilteredElementCollector(revit_doc).OfClass(View)
     for view in collector:
-        if active_view_id and ids_are_equal(view.Id, active_view_id):
+        if not view_can_be_target(view):
             continue
-        if view_can_be_target(view):
-            views.append(ViewChoice(view))
-    views.sort(key=lambda item: item.display_name.lower())
+        vid_val = get_id_value(view.Id)
+        is_active = bool(active_view_id is not None and ids_are_equal(view.Id, active_view_id))
+        is_open = is_active or (vid_val in open_view_id_vals)
+        sheet_num = _get_view_sheet_number(view)
+        has_tpl = False
+        try:
+            has_tpl = id_is_valid(view.ViewTemplateId)
+        except Exception:
+            has_tpl = False
+        views.append(
+            ViewChoice(
+                view,
+                is_active=is_active,
+                is_open=is_open,
+                sheet_number=sheet_num,
+                has_template=has_tpl,
+            )
+        )
+
+    views.sort(
+        key=lambda item: (
+            0 if item.is_active else 1,
+            0 if item.is_open else 1,
+            item.view_name.lower(),
+        )
+    )
     return views
 
 
+def check_ground_truth_visibility(host_doc, element_target, target_view):
+    """Ask Revit directly whether a host element is present in target_view via FilteredElementCollector."""
+    if not is_valid_object(host_doc) or not is_valid_target(element_target) or not is_valid_object(target_view):
+        return None
+    if element_target.is_linked:
+        return None
+    try:
+        el_id = element_target.element.Id
+        collector = FilteredElementCollector(host_doc, target_view.Id)
+        if DB is not None and hasattr(DB, "ElementIdSetFilter"):
+            id_filter = DB.ElementIdSetFilter(make_id_list(el_id))
+            return collector.WherePasses(id_filter).GetElementCount() > 0
+        target_val = get_id_value(el_id)
+        for vid in collector.ToElementIds():
+            if get_id_value(vid) == target_val:
+                return True
+        return False
+    except Exception:
+        return None
+
+
 def get_view_template(revit_doc, target_view):
+    if not is_valid_object(revit_doc) or not is_valid_object(target_view):
+        return None
     try:
         template_id = target_view.ViewTemplateId
         if id_is_valid(template_id):
@@ -424,9 +729,9 @@ def is_controlled_by_view_template(revit_doc, target_view, built_in_param_names)
     """Return (is_locked, template_name) if any of the given BuiltInParameter names are locked by the view template."""
     template = get_view_template(revit_doc, target_view)
     if template is None:
-        return False, ""
+        return False, u""
 
-    template_name = getattr(template, "Name", "View Template")
+    template_name = to_text(getattr(template, "Name", u"View Template"))
     try:
         non_controlled = set([
             get_element_id_value(pid)
@@ -442,7 +747,10 @@ def is_controlled_by_view_template(revit_doc, target_view, built_in_param_names)
         try:
             bip_id_val = int(bip)
         except Exception:
-            bip_id_val = get_element_id_value(ElementId(bip))
+            try:
+                bip_id_val = get_element_id_value(ElementId(bip))
+            except Exception:
+                continue
         if bip_id_val not in non_controlled:
             return True, template_name
     return False, template_name
@@ -450,13 +758,14 @@ def is_controlled_by_view_template(revit_doc, target_view, built_in_param_names)
 
 def get_scope_box_info(revit_doc, target_view):
     """Return (scope_box_id, scope_box_name) if a Scope Box is assigned to target_view."""
+    invalid_id = ElementId.InvalidElementId if ElementId is not None else None
     bip = get_built_in_parameter("VIEWER_VOLUME_OF_INTEREST_CROP")
     if bip is None:
-        return ElementId.InvalidElementId, ""
+        return invalid_id, u""
     sb_id = get_parameter_element_id(target_view, bip)
     if id_is_valid(sb_id):
         return sb_id, get_name(revit_doc, sb_id)
-    return ElementId.InvalidElementId, ""
+    return invalid_id, u""
 
 
 def is_far_clipping_active(target_view):
@@ -474,10 +783,19 @@ def is_far_clipping_active(target_view):
 
 
 def is_plan_view_with_view_range(target_view):
-    if not isinstance(target_view, ViewPlan):
+    if target_view is None:
+        return False
+    if ViewPlan is not None and not isinstance(target_view, ViewPlan):
         return False
     try:
         return target_view.ViewType in MEP_DISCIPLINE_TARGET_VIEW_TYPES
+    except Exception:
+        return False
+
+
+def is_ceiling_plan(target_view):
+    try:
+        return target_view is not None and target_view.ViewType == ViewType.CeilingPlan
     except Exception:
         return False
 
@@ -486,16 +804,29 @@ def is_plan_view_with_view_range(target_view):
 # Geometry, Bounding Boxes, View Range & Discipline
 # -----------------------------------------------------------------------------
 
+def _make_xyz(x, y, z):
+    if XYZ is not None:
+        return XYZ(x, y, z)
+    return _SimplePoint(x, y, z)
+
+
+class _SimplePoint(object):
+    def __init__(self, x, y, z):
+        self.X = float(x)
+        self.Y = float(y)
+        self.Z = float(z)
+
+
 def get_bbox_corners(box):
     return [
-        XYZ(box.Min.X, box.Min.Y, box.Min.Z),
-        XYZ(box.Min.X, box.Min.Y, box.Max.Z),
-        XYZ(box.Min.X, box.Max.Y, box.Min.Z),
-        XYZ(box.Min.X, box.Max.Y, box.Max.Z),
-        XYZ(box.Max.X, box.Min.Y, box.Min.Z),
-        XYZ(box.Max.X, box.Min.Y, box.Max.Z),
-        XYZ(box.Max.X, box.Max.Y, box.Min.Z),
-        XYZ(box.Max.X, box.Max.Y, box.Max.Z),
+        _make_xyz(box.Min.X, box.Min.Y, box.Min.Z),
+        _make_xyz(box.Min.X, box.Min.Y, box.Max.Z),
+        _make_xyz(box.Min.X, box.Max.Y, box.Min.Z),
+        _make_xyz(box.Min.X, box.Max.Y, box.Max.Z),
+        _make_xyz(box.Max.X, box.Min.Y, box.Min.Z),
+        _make_xyz(box.Max.X, box.Min.Y, box.Max.Z),
+        _make_xyz(box.Max.X, box.Max.Y, box.Min.Z),
+        _make_xyz(box.Max.X, box.Max.Y, box.Max.Z),
     ]
 
 
@@ -520,21 +851,22 @@ def get_transformed_bounding_box(element_target):
         xs.append(pt.X)
         ys.append(pt.Y)
         zs.append(pt.Z)
-    transformed = BoundingBoxXYZ()
-    transformed.Min = XYZ(min(xs), min(ys), min(zs))
-    transformed.Max = XYZ(max(xs), max(ys), max(zs))
+    transformed = BoundingBoxXYZ() if BoundingBoxXYZ is not None else type("Box", (object,), {})()
+    transformed.Min = _make_xyz(min(xs), min(ys), min(zs))
+    transformed.Max = _make_xyz(max(xs), max(ys), max(zs))
     return transformed
 
 
 def get_box_points_in_box_space(model_box, target_box):
     try:
-        inverse = target_box.Transform.Inverse
+        tf = getattr(target_box, "Transform", None)
+        inverse = tf.Inverse if tf is not None else None
     except Exception:
         inverse = None
 
     points = []
     for corner in get_bbox_corners(model_box):
-        points.append(inverse.OfPoint(corner) if inverse else corner)
+        points.append(inverse.OfPoint(corner) if inverse is not None else corner)
     return points
 
 
@@ -542,7 +874,7 @@ def get_points_extents(points):
     xs = [point.X for point in points]
     ys = [point.Y for point in points]
     zs = [point.Z for point in points]
-    return XYZ(min(xs), min(ys), min(zs)), XYZ(max(xs), max(ys), max(zs))
+    return _make_xyz(min(xs), min(ys), min(zs)), _make_xyz(max(xs), max(ys), max(zs))
 
 
 def boxes_intersect(model_box, view_box, check_z=True):
@@ -558,9 +890,42 @@ def boxes_intersect(model_box, view_box, check_z=True):
     return True
 
 
+def is_unlimited_plan_plane(plan_view_range, plane):
+    """Return True if the PlanViewRange plane is set to Unlimited."""
+    try:
+        level_id = plan_view_range.GetLevelId(plane)
+    except Exception:
+        return False
+    if level_id is None:
+        return False
+    unlimited_id = getattr(PlanViewRange, "Unlimited", None) if PlanViewRange is not None else None
+    if unlimited_id is not None:
+        try:
+            if ids_are_equal(level_id, unlimited_id):
+                return True
+        except Exception:
+            pass
+    # Revit's PlanViewRange.Unlimited constant has ElementId value -3
+    return get_id_value(level_id) == -3
+
+
 def get_view_range_plane_info(revit_doc, plan_view_range, plane):
-    level_id = plan_view_range.GetLevelId(plane)
-    offset = plan_view_range.GetOffset(plane)
+    try:
+        level_id = plan_view_range.GetLevelId(plane)
+        offset = plan_view_range.GetOffset(plane)
+    except Exception:
+        return None
+
+    if is_unlimited_plan_plane(plan_view_range, plane):
+        return {
+            "plane": plane,
+            "level_id": level_id,
+            "level_elevation": None,
+            "offset": offset,
+            "elevation": None,
+            "unlimited": True,
+        }
+
     level = revit_doc.GetElement(level_id) if id_is_valid(level_id) else None
     if level is None:
         return None
@@ -571,6 +936,7 @@ def get_view_range_plane_info(revit_doc, plan_view_range, plane):
             "level_elevation": level.Elevation,
             "offset": offset,
             "elevation": level.Elevation + offset,
+            "unlimited": False,
         }
     except Exception:
         return None
@@ -579,9 +945,11 @@ def get_view_range_plane_info(revit_doc, plan_view_range, plane):
 def get_lower_view_range_plane_info(revit_doc, plan_view_range):
     bottom = get_view_range_plane_info(revit_doc, plan_view_range, PlanViewPlane.BottomClipPlane)
     depth = get_view_range_plane_info(revit_doc, plan_view_range, PlanViewPlane.ViewDepthPlane)
-    if bottom is None:
+    if depth is not None and depth.get("unlimited"):
         return depth
-    if depth is None:
+    if bottom is None or bottom.get("elevation") is None:
+        return depth
+    if depth is None or depth.get("elevation") is None:
         return bottom
     if depth["elevation"] <= bottom["elevation"]:
         return depth
@@ -600,7 +968,7 @@ def get_view_range_absolute_planes(revit_doc, target_view):
     cut_info = get_view_range_plane_info(revit_doc, view_range, PlanViewPlane.CutPlane)
     bottom_info = get_view_range_plane_info(revit_doc, view_range, PlanViewPlane.BottomClipPlane)
     depth_info = get_view_range_plane_info(revit_doc, view_range, PlanViewPlane.ViewDepthPlane)
-    if top_info is None or cut_info is None:
+    if cut_info is None or cut_info.get("elevation") is None:
         return None
     return {
         "top": top_info,
@@ -691,6 +1059,8 @@ def _collect_geometry_z_values(geometry_element, z_values, extra_transform=None)
 
 
 def get_element_geometry_z_extents(element_target):
+    if Options is None:
+        return None
     try:
         options = Options()
         options.IncludeNonVisibleObjects = False
@@ -711,9 +1081,10 @@ def get_element_geometry_z_extents(element_target):
 
 
 def get_view_discipline_enum_value(member_name):
+    if DB is None:
+        return None
     try:
-        import Autodesk.Revit.DB as RevitDB
-        view_discipline = getattr(RevitDB, "ViewDiscipline", None)
+        view_discipline = getattr(DB, "ViewDiscipline", None)
         if view_discipline is None:
             return None
         enum_value = getattr(view_discipline, member_name)

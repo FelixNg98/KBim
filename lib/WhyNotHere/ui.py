@@ -11,43 +11,115 @@ clr.AddReference("PresentationFramework")
 clr.AddReference("WindowsBase")
 
 import System
-from System.Windows import CornerRadius, FontWeights, HorizontalAlignment, Thickness, TextWrapping, Visibility
-from System.Windows.Controls import Border, Button, Dock, DockPanel, Orientation, StackPanel, TextBlock
+from System.Windows import (
+    Clipboard,
+    CornerRadius,
+    FontWeights,
+    HorizontalAlignment,
+    Thickness,
+    TextWrapping,
+    Visibility,
+)
+from System.Windows.Controls import (
+    Border,
+    Button,
+    Dock,
+    DockPanel,
+    Orientation,
+    StackPanel,
+    TextBlock,
+    TextBox,
+)
+from System.Windows.Input import Cursors, Key
 from System.Windows.Interop import WindowInteropHelper
 from System.Windows.Media import Brushes
 
 from Autodesk.Revit.UI import IExternalEventHandler
 from pyrevit import forms, script
 
-from diagnostics import analyze_visibility
-from fixes import FIX_ACTIONS, UNDO_ACTIONS
-from models import (
-    ACTION_LABELS,
-    REQUIRED_RESOURCE_KEYS,
-    TOOL_NAME,
-    WhyNotHereRequest,
-    XAML_FILE,
-)
-from revit_utils import (
-    collect_target_views,
-    get_active_uidoc,
-    get_view_template,
-    ids_are_equal,
-    open_and_zoom_target_view,
-    pick_host_element_target,
-    pick_linked_element_target,
-    view_can_be_target,
-)
+try:
+    from Service.revit_compat import to_text
+except ImportError:
+    from lib.Service.revit_compat import to_text
+
+try:
+    from WhyNotHere.diagnostics import (
+        analyze_visibility,
+        format_report_markdown,
+        merge_results_with_fixed_history,
+    )
+    from WhyNotHere.fixes import (
+        UNDO_ACTIONS,
+        apply_all_safe_fixes,
+        apply_single_fix,
+    )
+    from WhyNotHere.models import (
+        ACTION_LABELS,
+        AnalysisReport,
+        REQUIRED_RESOURCE_KEYS,
+        TOOL_NAME,
+        WhyNotHereRequest,
+    )
+    from WhyNotHere.revit_utils import (
+        collect_target_views,
+        get_active_uidoc,
+        get_element_by_id_target,
+        get_selected_single_element_target,
+        ids_are_equal,
+        is_valid_object,
+        is_valid_target,
+        open_and_zoom_target_view,
+        pick_host_element_target,
+        pick_linked_element_target,
+        view_can_be_target,
+    )
+except ImportError:
+    from lib.WhyNotHere.diagnostics import (
+        analyze_visibility,
+        format_report_markdown,
+        merge_results_with_fixed_history,
+    )
+    from lib.WhyNotHere.fixes import (
+        UNDO_ACTIONS,
+        apply_all_safe_fixes,
+        apply_single_fix,
+    )
+    from lib.WhyNotHere.models import (
+        ACTION_LABELS,
+        AnalysisReport,
+        REQUIRED_RESOURCE_KEYS,
+        TOOL_NAME,
+        WhyNotHereRequest,
+    )
+    from lib.WhyNotHere.revit_utils import (
+        collect_target_views,
+        get_active_uidoc,
+        get_element_by_id_target,
+        get_selected_single_element_target,
+        ids_are_equal,
+        is_valid_object,
+        is_valid_target,
+        open_and_zoom_target_view,
+        pick_host_element_target,
+        pick_linked_element_target,
+        view_can_be_target,
+    )
 
 logger = script.get_logger()
 
 
 class WhyNotHereExternalHandler(IExternalEventHandler):
+    __namespace__ = "KTool.WhyNotHere"
+
     ANALYZE = "analyze"
     FIX = "fix"
+    FIX_ALL = "fix_all"
     UNDO = "undo"
     PICK_HOST = "pick_host"
     PICK_LINKED = "pick_linked"
+    USE_SELECTION = "use_selection"
+    FIND_BY_ID = "find_by_id"
+    REFRESH_VIEWS = "refresh_views"
     OPEN_VIEW = "open_view"
 
     def __init__(self, state_dict):
@@ -83,75 +155,170 @@ class WhyNotHereExternalHandler(IExternalEventHandler):
             if active_uidoc is not None:
                 self.window.uidoc = active_uidoc
 
-            if request.action == self.ANALYZE:
-                results = analyze_visibility(
-                    self.window.revit_doc,
+            revit_doc = self.window.revit_doc
+            if not is_valid_object(revit_doc):
+                self._done(
+                    request,
+                    u"The associated Revit document was closed. Please reopen Why Not Here? from the active document.",
+                    True,
+                    None
+                )
+                return
+
+            if request.action == self.REFRESH_VIEWS:
+                views = collect_target_views(self.window.uidoc, revit_doc)
+                self._done(
+                    request,
+                    u"Refreshed {0} graphical view(s).".format(len(views)),
+                    False,
+                    {"target_views": views}
+                )
+
+            elif request.action == self.ANALYZE:
+                report = analyze_visibility(
+                    revit_doc,
                     self.window.element_target,
                     self.window.target_view
                 )
-                template = get_view_template(self.window.revit_doc, self.window.target_view)
-                template_name = getattr(template, "Name", "") if template is not None else ""
                 self._done(
                     request,
-                    "Analysis complete. Make manual Revit changes if needed, then click Recheck.",
+                    u"Analysis complete. Make manual Revit changes if needed, then click Recheck (F5).",
                     False,
-                    {"results": results, "template_name": template_name}
+                    {"report": report}
                 )
 
             elif request.action == self.FIX:
-                fixed_result, rechecked = self._execute_fix(request.result)
-                template = get_view_template(self.window.revit_doc, self.window.target_view)
-                template_name = getattr(template, "Name", "") if template is not None else ""
+                fixed_result = apply_single_fix(
+                    self.window.uidoc,
+                    revit_doc,
+                    self.window.element_target,
+                    self.window.target_view,
+                    request.result,
+                    activate=True
+                )
+                report = analyze_visibility(
+                    revit_doc,
+                    self.window.element_target,
+                    self.window.target_view
+                )
                 self._done(
                     request,
-                    "Fix applied. Rechecked visibility conditions.",
+                    u"Fix applied. Rechecked visibility conditions.",
                     False,
                     {
-                        "fixed_result": fixed_result,
-                        "results": rechecked,
-                        "template_name": template_name,
+                        "fixed_results": [fixed_result],
+                        "report": report,
+                    }
+                )
+
+            elif request.action == self.FIX_ALL:
+                fixed_items = apply_all_safe_fixes(
+                    self.window.uidoc,
+                    revit_doc,
+                    self.window.element_target,
+                    self.window.target_view,
+                    request.data or []
+                )
+                report = analyze_visibility(
+                    revit_doc,
+                    self.window.element_target,
+                    self.window.target_view
+                )
+                self._done(
+                    request,
+                    u"Applied {0} safe fix(es) in one undoable group. Rechecked visibility.".format(len(fixed_items)),
+                    False,
+                    {
+                        "fixed_results": fixed_items,
+                        "report": report,
                     }
                 )
 
             elif request.action == self.UNDO:
                 undone_key = request.result.check_key if request.result else None
-                rechecked = self._execute_undo(request.result)
-                template = get_view_template(self.window.revit_doc, self.window.target_view)
-                template_name = getattr(template, "Name", "") if template is not None else ""
+                if request.result is not None:
+                    undo_func = UNDO_ACTIONS.get(request.result.action_name)
+                    if undo_func:
+                        undo_func(
+                            self.window.uidoc,
+                            revit_doc,
+                            self.window.element_target,
+                            self.window.target_view,
+                            request.result
+                        )
+                report = analyze_visibility(
+                    revit_doc,
+                    self.window.element_target,
+                    self.window.target_view
+                )
                 self._done(
                     request,
-                    "Undo applied. Rechecked visibility conditions.",
+                    u"Undo applied. Rechecked visibility conditions.",
                     False,
                     {
                         "undone_key": undone_key,
-                        "results": rechecked,
-                        "template_name": template_name,
+                        "report": report,
                     }
                 )
 
             elif request.action == self.PICK_HOST:
                 picked = pick_host_element_target(self.window.uidoc, exit_on_cancel=False)
+                views = collect_target_views(self.window.uidoc, revit_doc)
                 if picked is None:
-                    self._done(request, "Element pick canceled.", False, {"picked_target": None})
+                    self._done(request, u"Element pick canceled.", False, {"picked_target": None, "target_views": views})
                 else:
-                    self._done(request, "Selected new host element.", False, {"picked_target": picked})
+                    self._done(request, u"Selected host element.", False, {"picked_target": picked, "target_views": views})
 
             elif request.action == self.PICK_LINKED:
                 picked = pick_linked_element_target(self.window.uidoc)
+                views = collect_target_views(self.window.uidoc, revit_doc)
                 if picked is None:
-                    self._done(request, "Linked element pick canceled.", False, {"picked_target": None})
+                    self._done(request, u"Linked element pick canceled.", False, {"picked_target": None, "target_views": views})
                 else:
-                    self._done(request, "Selected new linked element.", False, {"picked_target": picked})
+                    self._done(request, u"Selected linked element.", False, {"picked_target": picked, "target_views": views})
+
+            elif request.action == self.USE_SELECTION:
+                selected = get_selected_single_element_target(self.window.uidoc)
+                views = collect_target_views(self.window.uidoc, revit_doc)
+                if selected is None:
+                    self._done(
+                        request,
+                        u"Select exactly one host element in Revit first, then click Use Selection.",
+                        True,
+                        {"picked_target": None, "target_views": views}
+                    )
+                else:
+                    self._done(
+                        request,
+                        u"Loaded element from current Revit selection.",
+                        False,
+                        {"picked_target": selected, "target_views": views}
+                    )
+
+            elif request.action == self.FIND_BY_ID:
+                target, err_msg = get_element_by_id_target(revit_doc, request.data)
+                if target is None:
+                    self._done(request, err_msg, True, {"picked_target": None})
+                else:
+                    views = collect_target_views(self.window.uidoc, revit_doc)
+                    self._done(
+                        request,
+                        u"Loaded element ID {0}.".format(target.id_value),
+                        False,
+                        {"picked_target": target, "target_views": views}
+                    )
 
             elif request.action == self.OPEN_VIEW:
                 open_and_zoom_target_view(
                     self.window.uidoc,
                     self.window.target_view,
-                    self.window.element_target
+                    self.window.element_target,
+                    select_element=True
                 )
+                vname = to_text(getattr(self.window.target_view, "Name", u"target view"))
                 self._done(
                     request,
-                    "Opened target view '{0}' and zoomed to element.".format(self.window.target_view.Name),
+                    u"Opened target view '{0}' and zoomed to element.".format(vname),
                     False,
                     None
                 )
@@ -159,47 +326,7 @@ class WhyNotHereExternalHandler(IExternalEventHandler):
         except Exception as err:
             logger.error("External event failed in {0}: {1}".format(TOOL_NAME, err))
             logger.debug(traceback.format_exc())
-            self._done(request, "Action failed: {0}".format(err), True, None)
-
-    def _execute_fix(self, result):
-        if result is None or not result.action_name:
-            return result, analyze_visibility(
-                self.window.revit_doc,
-                self.window.element_target,
-                self.window.target_view
-            )
-
-        fix_entry = FIX_ACTIONS.get(result.action_name)
-        if fix_entry:
-            fix_func, fix_message = fix_entry
-            fix_result = fix_func(self.window, result)
-            result.fix_message = fix_result if isinstance(fix_result, str) else fix_message
-
-        result.fixed = True
-        rechecked = analyze_visibility(
-            self.window.revit_doc,
-            self.window.element_target,
-            self.window.target_view
-        )
-        return result, rechecked
-
-    def _execute_undo(self, result):
-        if result is None:
-            return analyze_visibility(
-                self.window.revit_doc,
-                self.window.element_target,
-                self.window.target_view
-            )
-
-        undo_func = UNDO_ACTIONS.get(result.action_name)
-        if undo_func:
-            undo_func(self.window, result)
-
-        return analyze_visibility(
-            self.window.revit_doc,
-            self.window.element_target,
-            self.window.target_view
-        )
+            self._done(request, u"Action failed: {0}".format(to_text(err)), True, None)
 
     def _done(self, request, msg, is_error=False, payload=None):
         if self.is_closed or not request.callback:
@@ -225,21 +352,23 @@ class WhyNotHereExternalHandler(IExternalEventHandler):
 
 
 class WhyNotHereWindow(forms.WPFWindow):
-    def __init__(self, uidoc, revit_doc, element_target, external_event, external_handler, state_dict):
+    def __init__(self, uidoc, revit_doc, element_target, initial_views, xaml_file, external_event, external_handler, state_dict):
         self.uidoc = uidoc
         self.revit_doc = revit_doc
         self.element_target = element_target
-        self.target_views = collect_target_views(uidoc, revit_doc)
+        self.target_views = list(initial_views or [])
         self.target_view = None
-        self.template_name = ""
+        self.target_view_name = u""
+        self.template_name = u""
+        self.actual_visibility = None
         self.results = []
-        self.fixed_history = {}  # check_key -> CheckResult (preserved across Recheck)
+        self.fixed_history = {}
         self.external_event = external_event
         self.external_handler = external_handler
         self._state = state_dict
         self.external_handler.window = self
 
-        forms.WPFWindow.__init__(self, XAML_FILE)
+        forms.WPFWindow.__init__(self, xaml_file)
         self._use_revit_default_window_icon()
         self.external_handler.ui_dispatcher = self.Dispatcher
         self._validate_theme_resources()
@@ -281,12 +410,23 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.brush_success_border = self.FindResource("Brush.SuccessBorder")
         self.brush_possible_surface = self.FindResource("Brush.PossibleSurface")
         self.brush_possible_border = self.FindResource("Brush.PossibleBorder")
+        self.brush_info_surface = self.FindResource("Brush.InfoSurface")
+        self.brush_info_border = self.FindResource("Brush.InfoBorder")
         self.style_primary = self.FindResource("Button.Primary")
         self.style_secondary = self.FindResource("Button.Secondary")
 
     def _wire_events(self):
         self.BtnPickElement.Click += self.on_pick_element_clicked
         self.BtnPickLinked.Click += self.on_pick_linked_clicked
+        self.BtnUseSelection.Click += self.on_use_selection_clicked
+        self.BtnFindId.Click += self.on_find_id_clicked
+        self.TxtElementId.KeyDown += self.on_element_id_keydown
+        self.BtnRefreshViews.Click += self.on_refresh_views_clicked
+        self.BtnClearSearch.Click += self.on_clear_search_clicked
+        self.ChkOpenViewsOnly.Checked += self.on_filter_changed
+        self.ChkOpenViewsOnly.Unchecked += self.on_filter_changed
+        self.BtnFixAll.Click += self.on_fix_all_clicked
+        self.BtnCopyReport.Click += self.on_copy_report_clicked
         self.BtnBack.Click += self.on_back_clicked
         self.BtnOpenView.Click += self.on_open_view_clicked
         self.BtnCancel.Click += self.on_close_clicked
@@ -294,10 +434,13 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.BtnRecheck.Click += self.on_recheck_clicked
         self.BtnClose.Click += self.on_close_clicked
         self.Closed += self.on_window_closed
-        self.TxtSearch.TextChanged += self.on_search_changed
-        self.ComboViewType.SelectionChanged += self.on_view_type_changed
+        self.PreviewKeyDown += self.on_window_preview_keydown
+        self.TxtSearch.TextChanged += self.on_filter_changed
+        self.TxtSearch.KeyDown += self.on_view_picker_keydown
+        self.ComboViewType.SelectionChanged += self.on_filter_changed
         self.ListViews.SelectionChanged += self.on_view_selected
         self.ListViews.MouseDoubleClick += self.on_view_double_clicked
+        self.ListViews.KeyDown += self.on_view_picker_keydown
         self.BtnPossibleToggle.Click += self.on_possible_toggle_clicked
         self.BtnPassedToggle.Click += self.on_passed_toggle_clicked
 
@@ -307,51 +450,67 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.TxtHeaderTargetView.Text = ""
 
         self.ComboViewType.Items.Clear()
-        for label in ["All", "Plans", "Sections & Elevations", "3D"]:
+        for label in ["All", "Plans", "Sections & Elevations", "Details & Callouts", "3D"]:
             self.ComboViewType.Items.Add(label)
         self.ComboViewType.SelectedIndex = 0
 
         self.filter_view_list()
         self.update_target_summary()
         self.update_analyze_enabled()
-        self.set_status("Choose the view where the element is missing.")
+
+        if self.element_target is None:
+            self.set_status(u"Click 'Pick Element', 'Pick Linked', 'Use Selection', or enter an Element ID to begin.")
+        else:
+            self.set_status(u"Element loaded from selection. Choose a target view and click Analyze.")
 
     def _refresh_element_header(self):
-        if self.element_target:
+        if self.element_target is not None:
             self.TxtElementTitle.Text = self.element_target.display_title
             self.TxtElementSubtitle.Text = self.element_target.display_subtitle
+            self.TxtElementId.Text = to_text(self.element_target.id_value)
         else:
-            self.TxtElementTitle.Text = "No element selected"
-            self.TxtElementSubtitle.Text = ""
+            self.TxtElementTitle.Text = u"No element selected"
+            self.TxtElementSubtitle.Text = u"Click 'Pick Element', 'Pick Linked', 'Use Selection', or enter an Element ID below."
 
-    def set_element_target(self, new_target, auto_reanalyze=False):
+    def set_element_target(self, new_target, auto_reanalyze=False, refreshed_views=None):
         self.element_target = new_target
         self.fixed_history = {}
         self._refresh_element_header()
-        self.target_views = collect_target_views(self.uidoc, self.revit_doc)
-        self.filter_view_list()
+        if refreshed_views is not None:
+            self.target_views = list(refreshed_views)
+            self.filter_view_list()
+        self.update_analyze_enabled()
+
         if auto_reanalyze and self.ResultsPanel.Visibility == Visibility.Visible and self.has_valid_inputs():
             self.queue_request(WhyNotHereExternalHandler.ANALYZE)
-        else:
-            self.set_status("Element updated. Choose a target view and click Analyze.")
+        elif self.element_target is not None:
+            self.set_status(u"Element loaded ({0}). Choose a target view and click Analyze.".format(self.element_target.display_title))
 
     def set_status(self, message):
-        self.TxtStatus.Text = message
+        self.TxtStatus.Text = to_text(message)
 
     def set_busy(self, is_busy):
         self.BtnPickElement.IsEnabled = not is_busy
         self.BtnPickLinked.IsEnabled = not is_busy
+        self.BtnUseSelection.IsEnabled = not is_busy
+        self.BtnFindId.IsEnabled = not is_busy
+        self.TxtElementId.IsEnabled = not is_busy
+        self.BtnRefreshViews.IsEnabled = not is_busy
         self.BtnAnalyze.IsEnabled = False if is_busy else self.has_valid_inputs()
         self.BtnRecheck.IsEnabled = not is_busy
         self.BtnOpenView.IsEnabled = not is_busy
+        self.BtnFixAll.IsEnabled = not is_busy
+        self.BtnCopyReport.IsEnabled = not is_busy
         self.BtnClose.IsEnabled = not is_busy
         self.BtnCancel.IsEnabled = not is_busy
         self.BtnBack.IsEnabled = not is_busy
-        self.Cursor = None
+        self.PanelConfirmed.IsEnabled = not is_busy
+        self.PanelPossibleItems.IsEnabled = not is_busy
+        self.Cursor = Cursors.Wait if is_busy else None
 
     def has_valid_inputs(self):
         return (
-            self.element_target is not None
+            is_valid_target(self.element_target)
             and self.target_view is not None
             and view_can_be_target(self.target_view)
         )
@@ -360,29 +519,34 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.BtnAnalyze.IsEnabled = self.has_valid_inputs()
 
     def update_target_summary(self):
-        if self.target_view:
-            self.TxtTargetSummary.Text = "Selected view: {0}".format(self.target_view.Name)
+        if self.target_view is not None:
+            self.TxtTargetSummary.Text = u"Selected view: {0}".format(self.target_view_name)
         else:
-            self.TxtTargetSummary.Text = "Selected view: none"
+            self.TxtTargetSummary.Text = u"Selected view: none"
 
     def filter_view_list(self):
-        query = (self.TxtSearch.Text or "").strip().lower()
-        type_filter = str(self.ComboViewType.SelectedItem) if self.ComboViewType.SelectedItem else "All"
-        prev_view_id = self.target_view.Id if self.target_view else None
+        query = to_text(self.TxtSearch.Text).strip().lower()
+        type_filter = to_text(self.ComboViewType.SelectedItem) if self.ComboViewType.SelectedItem else u"All"
+        open_only = bool(self.ChkOpenViewsOnly.IsChecked)
+        prev_view_id_val = None
+        if self.ListViews.SelectedItem is not None:
+            prev_view_id_val = getattr(self.ListViews.SelectedItem, "view_id_value", None)
 
         self.ListViews.Items.Clear()
         matched_index = -1
         for choice in self.target_views:
-            if type_filter != "All" and choice.type_group != type_filter:
+            if open_only and not choice.is_open:
                 continue
-            if query and query not in choice.display_name.lower():
+            if type_filter != u"All" and choice.type_group != type_filter:
+                continue
+            if query and query not in choice.search_blob:
                 continue
             idx = self.ListViews.Items.Add(choice)
-            if prev_view_id is not None and ids_are_equal(choice.view.Id, prev_view_id):
+            if prev_view_id_val is not None and choice.view_id_value == prev_view_id_val:
                 matched_index = idx
 
         count = self.ListViews.Items.Count
-        self.TxtViewMatchCount.Text = "{0} view{1}".format(count, "" if count == 1 else "s")
+        self.TxtViewMatchCount.Text = u"{0} view{1}".format(count, u"" if count == 1 else u"s")
 
         if matched_index >= 0:
             self.ListViews.SelectedIndex = matched_index
@@ -390,24 +554,36 @@ class WhyNotHereWindow(forms.WPFWindow):
             self.ListViews.SelectedIndex = 0
         else:
             self.target_view = None
+            self.target_view_name = u""
 
         selected = self.ListViews.SelectedItem
-        self.target_view = selected.view if selected else None
+        if selected is not None:
+            self.target_view = selected.view
+            self.target_view_name = selected.view_name
+        else:
+            self.target_view = None
+            self.target_view_name = u""
         self.update_target_summary()
         self.update_analyze_enabled()
 
-    def on_search_changed(self, sender, args):
+    def on_filter_changed(self, sender, args):
         self.filter_view_list()
 
-    def on_view_type_changed(self, sender, args):
-        self.filter_view_list()
+    def on_clear_search_clicked(self, sender, args):
+        self.TxtSearch.Text = ""
+        self.TxtSearch.Focus()
+
+    def on_refresh_views_clicked(self, sender, args):
+        self.queue_request(WhyNotHereExternalHandler.REFRESH_VIEWS)
 
     def on_view_selected(self, sender, args):
         selected = self.ListViews.SelectedItem
-        new_view = selected.view if selected else None
+        new_view = selected.view if selected is not None else None
+        new_name = selected.view_name if selected is not None else u""
         if new_view is not None and self.target_view is not None and not ids_are_equal(new_view.Id, self.target_view.Id):
             self.fixed_history = {}
         self.target_view = new_view
+        self.target_view_name = new_name
         self.update_target_summary()
         self.update_analyze_enabled()
 
@@ -415,6 +591,30 @@ class WhyNotHereWindow(forms.WPFWindow):
         if self.has_valid_inputs():
             self.fixed_history = {}
             self.queue_request(WhyNotHereExternalHandler.ANALYZE)
+        elif self.element_target is None:
+            self.set_status(u"Pick an element (or enter its ID) first before analyzing.")
+
+    def on_view_picker_keydown(self, sender, args):
+        if args.Key == Key.Enter and self.has_valid_inputs():
+            self.fixed_history = {}
+            self.queue_request(WhyNotHereExternalHandler.ANALYZE)
+            args.Handled = True
+
+    def on_element_id_keydown(self, sender, args):
+        if args.Key == Key.Enter:
+            self.on_find_id_clicked(sender, args)
+            args.Handled = True
+
+    def on_window_preview_keydown(self, sender, args):
+        if args.Key == Key.Escape:
+            self.Close()
+            args.Handled = True
+        elif args.Key == Key.F5:
+            if self.ResultsPanel.Visibility == Visibility.Visible and self.has_valid_inputs():
+                self.queue_request(WhyNotHereExternalHandler.ANALYZE)
+            else:
+                self.queue_request(WhyNotHereExternalHandler.REFRESH_VIEWS)
+            args.Handled = True
 
     def on_pick_element_clicked(self, sender, args):
         self.Topmost = False
@@ -424,16 +624,65 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.Topmost = False
         self.queue_request(WhyNotHereExternalHandler.PICK_LINKED)
 
+    def on_use_selection_clicked(self, sender, args):
+        self.queue_request(WhyNotHereExternalHandler.USE_SELECTION)
+
+    def on_find_id_clicked(self, sender, args):
+        id_text = to_text(self.TxtElementId.Text).strip()
+        if not id_text:
+            self.set_status(u"Enter an Element ID to load.")
+            return
+        self.queue_request(WhyNotHereExternalHandler.FIND_BY_ID, data=id_text)
+
     def on_analyze_clicked(self, sender, args):
+        if not self.has_valid_inputs():
+            self.set_status(u"Select both a valid element and a target view first.")
+            return
         self.fixed_history = {}
         self.queue_request(WhyNotHereExternalHandler.ANALYZE)
 
     def on_recheck_clicked(self, sender, args):
+        if not self.has_valid_inputs():
+            self.set_status(u"Element or target view is no longer valid.")
+            return
         self.queue_request(WhyNotHereExternalHandler.ANALYZE)
 
     def on_open_view_clicked(self, sender, args):
         if self.target_view is not None:
             self.queue_request(WhyNotHereExternalHandler.OPEN_VIEW)
+
+    def on_fix_all_clicked(self, sender, args):
+        fixable = [
+            item for item in self.results
+            if item.group == "confirmed" and not item.fixed and item.action_name and not item.lock_reason
+        ]
+        if not fixable:
+            self.set_status(u"No unlocked safe blockers available to auto-fix.")
+            return
+        titles = u"\n".join([u"- {0}".format(item.title) for item in fixable])
+        ok = self.confirm_alert(
+            u"Apply {0} safe fix(es) to target view '{1}' in a single undoable Revit group?\n\n{2}".format(
+                len(fixable), self.target_view_name, titles
+            ),
+            "Confirm Fix All Safe"
+        )
+        if not ok:
+            self.set_status(u"Fix All canceled.")
+            return
+        self.queue_request(WhyNotHereExternalHandler.FIX_ALL, data=fixable)
+
+    def on_copy_report_clicked(self, sender, args):
+        try:
+            report = AnalysisReport(
+                self.results,
+                template_name=self.template_name,
+                actual_visibility=self.actual_visibility,
+            )
+            md = format_report_markdown(self.element_target, self.target_view_name, report)
+            Clipboard.SetText(md)
+            self.set_status(u"Diagnostic report copied to clipboard (Markdown).")
+        except Exception as err:
+            self.set_status(u"Could not copy report: {0}".format(to_text(err)))
 
     def on_back_clicked(self, sender, args):
         self.fixed_history = {}
@@ -447,9 +696,7 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.BtnClose.Visibility = Visibility.Collapsed
         self.BtnCancel.Visibility = Visibility.Visible
         self.BtnAnalyze.Visibility = Visibility.Visible
-        self.target_views = collect_target_views(self.uidoc, self.revit_doc)
-        self.filter_view_list()
-        self.set_status("Choose a different missing view, then analyze again.")
+        self.queue_request(WhyNotHereExternalHandler.REFRESH_VIEWS)
 
     def on_close_clicked(self, sender, args):
         self.Close()
@@ -515,60 +762,61 @@ class WhyNotHereWindow(forms.WPFWindow):
             except Exception:
                 pass
 
-    def queue_request(self, request_type, result=None):
+    def queue_request(self, request_type, result=None, data=None):
         self.set_busy(True)
         status_map = {
-            WhyNotHereExternalHandler.ANALYZE: "Analyzing visibility...",
-            WhyNotHereExternalHandler.FIX: "Applying fix...",
-            WhyNotHereExternalHandler.UNDO: "Undoing fix...",
-            WhyNotHereExternalHandler.PICK_HOST: "Pick a host element in Revit...",
-            WhyNotHereExternalHandler.PICK_LINKED: "Pick a linked element in Revit...",
-            WhyNotHereExternalHandler.OPEN_VIEW: "Opening target view...",
+            WhyNotHereExternalHandler.ANALYZE: u"Analyzing visibility...",
+            WhyNotHereExternalHandler.FIX: u"Applying fix...",
+            WhyNotHereExternalHandler.FIX_ALL: u"Applying all safe fixes...",
+            WhyNotHereExternalHandler.UNDO: u"Undoing fix...",
+            WhyNotHereExternalHandler.PICK_HOST: u"Pick a host element in Revit...",
+            WhyNotHereExternalHandler.PICK_LINKED: u"Pick a linked element in Revit...",
+            WhyNotHereExternalHandler.USE_SELECTION: u"Reading current Revit selection...",
+            WhyNotHereExternalHandler.FIND_BY_ID: u"Looking up Element ID...",
+            WhyNotHereExternalHandler.REFRESH_VIEWS: u"Refreshing view list...",
+            WhyNotHereExternalHandler.OPEN_VIEW: u"Opening target view...",
         }
-        self.set_status(status_map.get(request_type, "Working..."))
+        self.set_status(status_map.get(request_type, u"Working..."))
         try:
             request = WhyNotHereRequest(
                 request_type,
                 result=result,
+                data=data,
                 callback=self.on_external_done
             )
             self.external_handler.enqueue(request)
             self.external_event.Raise()
         except Exception as err:
             self.set_busy(False)
-            self.set_status("Could not queue Revit action: {0}".format(err))
-
-    def _merge_with_fixed_history(self, rechecked):
-        """Preserve applied fixes (with Undo buttons) across Fix & Recheck cycles."""
-        merged = []
-        active_blocker_keys = set([
-            item.check_key for item in rechecked if item.group == "confirmed"
-        ])
-        # Drop any fixed history item whose blocker reappeared
-        for key in list(self.fixed_history.keys()):
-            if key in active_blocker_keys:
-                del self.fixed_history[key]
-
-        for fixed_item in self.fixed_history.values():
-            merged.append(fixed_item)
-
-        fixed_keys = set(self.fixed_history.keys())
-        for item in rechecked:
-            if item.check_key in fixed_keys and item.group == "passed":
-                continue
-            merged.append(item)
-        return merged
+            self.set_status(u"Could not queue Revit action: {0}".format(to_text(err)))
 
     def on_external_done(self, action, msg, is_error, payload):
         self.set_busy(False)
 
-        if action in (WhyNotHereExternalHandler.PICK_HOST, WhyNotHereExternalHandler.PICK_LINKED):
-            self.Topmost = True
-            self.activate()
+        if action == WhyNotHereExternalHandler.REFRESH_VIEWS:
+            if payload and payload.get("target_views") is not None:
+                self.target_views = list(payload.get("target_views"))
+                self.filter_view_list()
+            self.set_status(msg)
+            return
+
+        if action in (
+            WhyNotHereExternalHandler.PICK_HOST,
+            WhyNotHereExternalHandler.PICK_LINKED,
+            WhyNotHereExternalHandler.USE_SELECTION,
+            WhyNotHereExternalHandler.FIND_BY_ID,
+        ):
+            if action in (WhyNotHereExternalHandler.PICK_HOST, WhyNotHereExternalHandler.PICK_LINKED):
+                self.Topmost = True
+                self.activate()
             picked = payload.get("picked_target") if payload else None
+            refreshed_views = payload.get("target_views") if payload else None
             if picked is not None:
-                self.set_element_target(picked, auto_reanalyze=True)
+                self.set_element_target(picked, auto_reanalyze=True, refreshed_views=refreshed_views)
             else:
+                if refreshed_views is not None:
+                    self.target_views = list(refreshed_views)
+                    self.filter_view_list()
                 self.set_status(msg)
             return
 
@@ -577,19 +825,21 @@ class WhyNotHereWindow(forms.WPFWindow):
             return
 
         if payload:
-            self.template_name = payload.get("template_name", "")
-
-            if payload.get("fixed_result"):
-                fixed_result = payload.get("fixed_result")
-                self.fixed_history[fixed_result.check_key] = fixed_result
+            fixed_results = payload.get("fixed_results") or []
+            for fixed_result in fixed_results:
+                if fixed_result is not None:
+                    self.fixed_history[fixed_result.check_key] = fixed_result
 
             if payload.get("undone_key"):
                 undone_key = payload.get("undone_key")
                 if undone_key in self.fixed_history:
                     del self.fixed_history[undone_key]
 
-            if payload.get("results") is not None:
-                self.results = self._merge_with_fixed_history(payload.get("results", []))
+            report = payload.get("report")
+            if report is not None:
+                self.template_name = report.template_name
+                self.actual_visibility = report.actual_visibility
+                self.results = merge_results_with_fixed_history(report.results, self.fixed_history)
                 self.render_results()
                 self.InputPanel.Visibility = Visibility.Collapsed
                 self.ResultsPanel.Visibility = Visibility.Visible
@@ -608,41 +858,74 @@ class WhyNotHereWindow(forms.WPFWindow):
         passed = [item for item in self.results if item.group == "passed" and not item.fixed]
 
         remaining = len([item for item in confirmed if not item.fixed])
+        fixable_count = len([
+            item for item in confirmed
+            if not item.fixed and item.action_name and not item.lock_reason
+        ])
+
         if remaining > 0:
-            self.TxtBlockerCount.Text = "{0} blocker{1} remaining".format(
+            self.TxtBlockerCount.Text = u"{0} blocker{1} remaining".format(
                 remaining,
-                "" if remaining == 1 else "s"
+                u"" if remaining == 1 else u"s"
             )
             self.TxtResultMarker.Text = "X"
-            self.TxtResultMarker.Background = self.brush_danger
+            self.BadgeResultMarker.Background = self.brush_danger
         else:
-            self.TxtBlockerCount.Text = "0 blockers"
+            self.TxtBlockerCount.Text = u"0 blockers"
             self.TxtResultMarker.Text = u"\u2713"
-            self.TxtResultMarker.Background = self.brush_success
+            self.BadgeResultMarker.Background = self.brush_success
+
+        if fixable_count > 0:
+            self.BtnFixAll.Content = u"Fix All Safe ({0})".format(fixable_count)
+            self.BtnFixAll.Visibility = Visibility.Visible
+        else:
+            self.BtnFixAll.Visibility = Visibility.Collapsed
 
         if possible:
             self.PanelPossibleSummary.Visibility = Visibility.Visible
-            self.TxtPossibleSummary.Text = "{0} possible issue{1}".format(
+            self.TxtPossibleSummary.Text = u"{0} possible issue{1}".format(
                 len(possible),
-                "" if len(possible) == 1 else "s"
+                u"" if len(possible) == 1 else u"s"
             )
-            self.TxtPossibleSummaryMarker.Background = self.brush_warning
+            self.BadgePossibleMarker.Background = self.brush_warning
             self.TxtPossibleSummary.Foreground = self.brush_text
         else:
             self.PanelPossibleSummary.Visibility = Visibility.Collapsed
 
+        # Ground-truth visibility banner
+        if self.actual_visibility is True:
+            self.BorderActualVisBanner.Visibility = Visibility.Visible
+            self.BorderActualVisBanner.Background = self.brush_info_surface
+            self.BorderActualVisBanner.BorderBrush = self.brush_info_border
+            self.TxtActualVisBanner.Text = (
+                u"Revit View Check: This element IS present/visible in '{0}'. "
+                u"If you cannot spot it, it may be off-screen, occluded, masked by a Filled/Masking Region, "
+                u"or styled transparently — click 'Open & Zoom' to locate and select it."
+            ).format(self.target_view_name)
+        elif self.actual_visibility is False and remaining == 0:
+            self.BorderActualVisBanner.Visibility = Visibility.Visible
+            self.BorderActualVisBanner.Background = self.brush_possible_surface
+            self.BorderActualVisBanner.BorderBrush = self.brush_possible_border
+            self.TxtActualVisBanner.Text = (
+                u"Revit View Check: This element is NOT visible in '{0}', even though 0 confirmed blockers were matched. "
+                u"Review 'Possible issues' below or inspect advanced causes (void cuts, host element visibility, "
+                u"family orientation overrides, or nested groups/links)."
+            ).format(self.target_view_name)
+        else:
+            self.BorderActualVisBanner.Visibility = Visibility.Collapsed
+
         if self.template_name:
             self.BorderTemplateBanner.Visibility = Visibility.Visible
-            self.TxtTemplateBanner.Text = "View Template active: '{0}' - settings locked by this template cannot be auto-fixed directly on the view.".format(
-                self.template_name
-            )
+            self.TxtTemplateBanner.Text = (
+                u"View Template active: '{0}' — settings controlled by this template cannot be auto-fixed directly on the view."
+            ).format(self.template_name)
         else:
             self.BorderTemplateBanner.Visibility = Visibility.Collapsed
 
         self.PanelHeaderTarget.Visibility = Visibility.Visible
-        self.TxtHeaderTargetView.Text = self.target_view.Name
-        self.TxtPossibleCount.Text = "Possible issues ({0})".format(len(possible))
-        self.TxtPassedCount.Text = "Passed checks ({0})".format(len(passed))
+        self.TxtHeaderTargetView.Text = self.target_view_name
+        self.TxtPossibleCount.Text = u"Possible issues ({0})".format(len(possible))
+        self.TxtPassedCount.Text = u"Passed checks ({0})".format(len(passed))
 
         self.PanelConfirmed.Children.Clear()
         self.PanelPossibleItems.Children.Clear()
@@ -652,7 +935,7 @@ class WhyNotHereWindow(forms.WPFWindow):
             for item in confirmed:
                 self.PanelConfirmed.Children.Add(self.make_issue_card(item))
         else:
-            self.PanelConfirmed.Children.Add(self.make_empty_card("No confirmed blockers found."))
+            self.PanelConfirmed.Children.Add(self.make_empty_card(u"No confirmed blockers found."))
 
         for item in possible:
             self.PanelPossibleItems.Children.Add(self.make_issue_card(item))
@@ -669,8 +952,8 @@ class WhyNotHereWindow(forms.WPFWindow):
         if possible_count > 0:
             self.BorderPossibleIssues.Background = self.brush_possible_surface
             self.BorderPossibleIssues.BorderBrush = self.brush_possible_border
-            self.BorderPossibleIssues.BorderThickness = Thickness(2)
-            self.BtnPossibleToggle.Background = self.brush_possible_surface
+            self.BorderPossibleIssues.BorderThickness = Thickness(1.5)
+            self.BtnPossibleToggle.Background = Brushes.White
             self.BtnPossibleToggle.BorderBrush = self.brush_possible_border
             self.BtnPossibleToggle.Foreground = self.brush_warning
             self.TxtPossibleCount.Foreground = self.brush_warning
@@ -680,7 +963,7 @@ class WhyNotHereWindow(forms.WPFWindow):
         self.BorderPossibleIssues.Background = self.brush_surface
         self.BorderPossibleIssues.BorderBrush = self.brush_border
         self.BorderPossibleIssues.BorderThickness = Thickness(1)
-        self.BtnPossibleToggle.Background = Brushes.Transparent
+        self.BtnPossibleToggle.Background = Brushes.White
         self.BtnPossibleToggle.BorderBrush = self.brush_accent
         self.BtnPossibleToggle.Foreground = self.brush_accent
         self.TxtPossibleCount.Foreground = self.brush_accent
@@ -691,7 +974,7 @@ class WhyNotHereWindow(forms.WPFWindow):
         border.Background = self.brush_surface
         border.BorderBrush = self.brush_border
         border.BorderThickness = Thickness(1)
-        border.CornerRadius = CornerRadius(5)
+        border.CornerRadius = CornerRadius(6)
         border.Padding = Thickness(12)
         border.Margin = Thickness(0, 0, 0, 8)
 
@@ -738,7 +1021,7 @@ class WhyNotHereWindow(forms.WPFWindow):
         border.Background = surface_brush
         border.BorderBrush = border_brush
         border.BorderThickness = Thickness(1)
-        border.CornerRadius = CornerRadius(5)
+        border.CornerRadius = CornerRadius(6)
         border.Padding = Thickness(12)
         border.Margin = Thickness(0, 0, 0, 8)
 
@@ -748,7 +1031,7 @@ class WhyNotHereWindow(forms.WPFWindow):
         marker = TextBlock()
         marker.Text = marker_text
         marker.Width = 24
-        marker.FontSize = 16
+        marker.FontSize = 15
         marker.FontWeight = FontWeights.Bold
         marker.Foreground = marker_brush
         marker.TextAlignment = System.Windows.TextAlignment.Center
@@ -760,9 +1043,9 @@ class WhyNotHereWindow(forms.WPFWindow):
         panel.Orientation = Orientation.Vertical
 
         title = TextBlock()
-        title.Text = ("Fixed: " if result.fixed else "") + result.title
+        title.Text = (u"Fixed: " if result.fixed else u"") + result.title
         title.FontWeight = FontWeights.SemiBold
-        title.FontSize = 14
+        title.FontSize = 13.5
         title.Foreground = self.brush_success if result.fixed or result.group == "passed" else self.brush_text
         title.TextWrapping = TextWrapping.Wrap
         panel.Children.Add(title)
@@ -770,14 +1053,14 @@ class WhyNotHereWindow(forms.WPFWindow):
         explanation = self.make_text(
             result.fix_message if result.fixed else result.explanation,
             self.brush_text,
-            2,
+            3,
             True
         )
         panel.Children.Add(explanation)
 
         if result.lock_reason and not result.fixed:
             lock_txt = self.make_text(
-                "Auto-fix unavailable: " + result.lock_reason,
+                u"Auto-fix unavailable: " + result.lock_reason,
                 self.brush_warning,
                 6,
                 True
@@ -786,9 +1069,9 @@ class WhyNotHereWindow(forms.WPFWindow):
             panel.Children.Add(lock_txt)
 
         if result.evidence and not result.fixed:
-            panel.Children.Add(self.make_label_text("Evidence: ", result.evidence))
+            panel.Children.Add(self.make_copyable_label_text(u"Evidence: ", result.evidence))
         if result.recommendation and not result.fixed:
-            panel.Children.Add(self.make_label_text("Recommended correction: ", result.recommendation))
+            panel.Children.Add(self.make_text(u"Recommended: " + result.recommendation, self.brush_subtext, 4, True))
 
         actions = StackPanel()
         actions.Orientation = Orientation.Horizontal
@@ -820,20 +1103,26 @@ class WhyNotHereWindow(forms.WPFWindow):
 
     def make_text(self, value, brush, top_margin, wrap):
         text = TextBlock()
-        text.Text = value
+        text.Text = to_text(value)
         text.Foreground = brush
         text.Margin = Thickness(0, top_margin, 0, 0)
         if wrap:
             text.TextWrapping = TextWrapping.Wrap
         return text
 
-    def make_label_text(self, label, value):
-        text = TextBlock()
-        text.Text = label + value
-        text.Foreground = self.brush_subtext
-        text.Margin = Thickness(0, 6, 0, 0)
-        text.TextWrapping = TextWrapping.Wrap
-        return text
+    def make_copyable_label_text(self, label, value):
+        """Read-only borderless TextBox so users can highlight & copy IDs/names."""
+        box = TextBox()
+        box.Text = to_text(label) + to_text(value)
+        box.IsReadOnly = True
+        box.Background = Brushes.Transparent
+        box.BorderThickness = Thickness(0)
+        box.Padding = Thickness(0)
+        box.Foreground = self.brush_subtext
+        box.Margin = Thickness(0, 6, 0, 0)
+        box.TextWrapping = TextWrapping.Wrap
+        box.FontSize = 12
+        return box
 
     def make_fix_handler(self, result):
         def handler(sender, args):
@@ -849,24 +1138,24 @@ class WhyNotHereWindow(forms.WPFWindow):
         if not result.action_name:
             return
         ok = self.confirm_alert(
-            "Apply this fix to target view '{0}'?\n\n{1}".format(
-                self.target_view.Name,
+            u"Apply this fix to target view '{0}'?\n\n{1}".format(
+                self.target_view_name,
                 result.recommendation
             ),
             "Confirm fix"
         )
         if not ok:
-            self.set_status("Fix canceled.")
+            self.set_status(u"Fix canceled.")
             return
         self.queue_request(WhyNotHereExternalHandler.FIX, result)
 
     def run_undo(self, result):
         ok = self.confirm_alert(
-            "Undo this fix in target view '{0}'?".format(self.target_view.Name),
+            u"Undo this fix in target view '{0}'?".format(self.target_view_name),
             "Confirm undo"
         )
         if not ok:
-            self.set_status("Undo canceled.")
+            self.set_status(u"Undo canceled.")
             return
         self.queue_request(WhyNotHereExternalHandler.UNDO, result)
 

@@ -2,46 +2,49 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         Title="Why Not Here?"
-        Width="860"
-        Height="700"
-        MinWidth="740"
-        MinHeight="580"
+        Width="900"
+        Height="740"
+        MinWidth="760"
+        MinHeight="600"
         WindowStartupLocation="CenterScreen"
-        Background="#FDF6E3"
-        Foreground="#073642"
+        Background="#FFFFFF"
+        Foreground="#0F172A"
         FontFamily="Segoe UI"
         FontSize="13">
 
     <Window.Resources>
-        <SolidColorBrush x:Key="Brush.WindowBackground" Color="#FDF6E3"/>
-        <SolidColorBrush x:Key="Brush.Surface" Color="#EEE8D5"/>
-        <SolidColorBrush x:Key="Brush.Overlay" Color="#E4DDC6"/>
-        <SolidColorBrush x:Key="Brush.Accent" Color="#268BD2"/>
-        <SolidColorBrush x:Key="Brush.Text" Color="#073642"/>
-        <SolidColorBrush x:Key="Brush.Subtext" Color="#4A5C61"/>
-        <SolidColorBrush x:Key="Brush.Success" Color="#728A02"/>
-        <SolidColorBrush x:Key="Brush.Warning" Color="#9C7700"/>
-        <SolidColorBrush x:Key="Brush.Danger" Color="#C32B28"/>
-        <SolidColorBrush x:Key="Brush.Border" Color="#BFB6A0"/>
-        <SolidColorBrush x:Key="Brush.Selection" Color="#CFE6F7"/>
-        <SolidColorBrush x:Key="Brush.AccentHover" Color="#1E268BD2"/>
-        <SolidColorBrush x:Key="Brush.DangerHover" Color="#1EC32B28"/>
-        <SolidColorBrush x:Key="Brush.BlockerSurface" Color="#F5E4DC"/>
-        <SolidColorBrush x:Key="Brush.BlockerBorder" Color="#D58A7D"/>
-        <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#E8EED1"/>
-        <SolidColorBrush x:Key="Brush.SuccessBorder" Color="#A8B45D"/>
-        <SolidColorBrush x:Key="Brush.PossibleSurface" Color="#F3EACD"/>
-        <SolidColorBrush x:Key="Brush.PossibleBorder" Color="#C5A95E"/>
+        <!-- Clean White Modern Theme -->
+        <SolidColorBrush x:Key="Brush.WindowBackground" Color="#FFFFFF"/>
+        <SolidColorBrush x:Key="Brush.Surface" Color="#F8FAFC"/>
+        <SolidColorBrush x:Key="Brush.Overlay" Color="#F1F5F9"/>
+        <SolidColorBrush x:Key="Brush.Accent" Color="#2563EB"/>
+        <SolidColorBrush x:Key="Brush.Text" Color="#0F172A"/>
+        <SolidColorBrush x:Key="Brush.Subtext" Color="#475569"/>
+        <SolidColorBrush x:Key="Brush.Success" Color="#15803D"/>
+        <SolidColorBrush x:Key="Brush.Warning" Color="#B45309"/>
+        <SolidColorBrush x:Key="Brush.Danger" Color="#DC2626"/>
+        <SolidColorBrush x:Key="Brush.Border" Color="#CBD5E1"/>
+        <SolidColorBrush x:Key="Brush.Selection" Color="#DBEAFE"/>
+        <SolidColorBrush x:Key="Brush.AccentHover" Color="#1A2563EB"/>
+        <SolidColorBrush x:Key="Brush.DangerHover" Color="#1ADC2626"/>
+        <SolidColorBrush x:Key="Brush.BlockerSurface" Color="#FEF2F2"/>
+        <SolidColorBrush x:Key="Brush.BlockerBorder" Color="#FCA5A5"/>
+        <SolidColorBrush x:Key="Brush.SuccessSurface" Color="#F0FDF4"/>
+        <SolidColorBrush x:Key="Brush.SuccessBorder" Color="#86EFAC"/>
+        <SolidColorBrush x:Key="Brush.PossibleSurface" Color="#FFFBEB"/>
+        <SolidColorBrush x:Key="Brush.PossibleBorder" Color="#FCD34D"/>
+        <SolidColorBrush x:Key="Brush.InfoSurface" Color="#EFF6FF"/>
+        <SolidColorBrush x:Key="Brush.InfoBorder" Color="#93C5FD"/>
 
         <FontFamily x:Key="Font.BaseFamily">Segoe UI</FontFamily>
         <sys:Double x:Key="Font.BaseSize">13</sys:Double>
         <sys:Double x:Key="Font.TitleSize">20</sys:Double>
         <sys:Double x:Key="Font.SectionSize">14</sys:Double>
-        <sys:Double x:Key="Font.StatusSize">11</sys:Double>
+        <sys:Double x:Key="Font.StatusSize">11.5</sys:Double>
 
         <Style x:Key="Button.Primary" TargetType="Button">
             <Setter Property="Background" Value="{StaticResource Brush.Accent}"/>
-            <Setter Property="Foreground" Value="{StaticResource Brush.WindowBackground}"/>
+            <Setter Property="Foreground" Value="#FFFFFF"/>
             <Setter Property="Height" Value="32"/>
             <Setter Property="Padding" Value="14,0"/>
             <Setter Property="BorderThickness" Value="0"/>
@@ -60,10 +63,10 @@
                         </Border>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="bd" Property="Opacity" Value="0.82"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.88"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="bd" Property="Opacity" Value="0.55"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.48"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -72,12 +75,13 @@
         </Style>
 
         <Style x:Key="Button.Secondary" TargetType="Button">
-            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="Foreground" Value="{StaticResource Brush.Accent}"/>
             <Setter Property="Height" Value="32"/>
-            <Setter Property="Padding" Value="14,0"/>
+            <Setter Property="Padding" Value="12,0"/>
             <Setter Property="BorderBrush" Value="{StaticResource Brush.Accent}"/>
             <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="FontWeight" Value="Medium"/>
             <Setter Property="FontSize" Value="12"/>
             <Setter Property="Cursor" Value="Hand"/>
             <Setter Property="Template">
@@ -97,7 +101,7 @@
                                 <Setter TargetName="bd" Property="Background" Value="{StaticResource Brush.AccentHover}"/>
                             </Trigger>
                             <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="bd" Property="Opacity" Value="0.55"/>
+                                <Setter TargetName="bd" Property="Opacity" Value="0.48"/>
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
@@ -105,31 +109,39 @@
             </Setter>
         </Style>
 
+        <Style x:Key="Button.CompactPrimary" TargetType="Button" BasedOn="{StaticResource Button.Primary}">
+            <Setter Property="Height" Value="28"/>
+            <Setter Property="Padding" Value="11,0"/>
+            <Setter Property="FontSize" Value="11.5"/>
+        </Style>
+
         <Style x:Key="Button.CompactSecondary" TargetType="Button" BasedOn="{StaticResource Button.Secondary}">
-            <Setter Property="Height" Value="26"/>
+            <Setter Property="Height" Value="28"/>
             <Setter Property="Padding" Value="10,0"/>
-            <Setter Property="FontSize" Value="11"/>
+            <Setter Property="FontSize" Value="11.5"/>
         </Style>
 
         <Style x:Key="TextBox.Standard" TargetType="TextBox">
-            <Setter Property="Background" Value="{StaticResource Brush.WindowBackground}"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
             <Setter Property="Padding" Value="8,5"/>
-            <Setter Property="Height" Value="34"/>
+            <Setter Property="Height" Value="32"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
         <Style x:Key="ComboBox.Standard" TargetType="ComboBox">
-            <Setter Property="Background" Value="{StaticResource Brush.WindowBackground}"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}"/>
-            <Setter Property="Height" Value="34"/>
+            <Setter Property="Height" Value="32"/>
             <Setter Property="Padding" Value="8,4"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
         </Style>
 
         <Style x:Key="ListBox.Standard" TargetType="ListBox">
-            <Setter Property="Background" Value="{StaticResource Brush.WindowBackground}"/>
+            <Setter Property="Background" Value="#FFFFFF"/>
             <Setter Property="Foreground" Value="{StaticResource Brush.Text}"/>
             <Setter Property="BorderBrush" Value="{StaticResource Brush.Border}"/>
             <Setter Property="BorderThickness" Value="1"/>
@@ -137,7 +149,7 @@
         </Style>
     </Window.Resources>
 
-    <Grid>
+    <Grid Background="#FFFFFF">
         <Grid.RowDefinitions>
             <RowDefinition Height="*"/>
             <RowDefinition Height="Auto"/>
@@ -145,8 +157,9 @@
 
         <ScrollViewer Grid.Row="0"
                       VerticalScrollBarVisibility="Auto"
-                      HorizontalScrollBarVisibility="Disabled">
-            <Grid Margin="16">
+                      HorizontalScrollBarVisibility="Disabled"
+                      Background="#FFFFFF">
+            <Grid Margin="18,16,18,16">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto"/>
                     <RowDefinition Height="Auto"/>
@@ -154,7 +167,7 @@
                 </Grid.RowDefinitions>
 
                 <!-- App Header -->
-                <Grid Grid.Row="0" Margin="0,0,0,14">
+                <Grid Grid.Row="0" Margin="0,0,0,12">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="Auto"/>
                         <ColumnDefinition Width="*"/>
@@ -162,14 +175,14 @@
                     </Grid.ColumnDefinitions>
 
                     <Border Grid.Column="0"
-                            Width="52"
-                            Height="52"
+                            Width="46"
+                            Height="46"
                             Background="{StaticResource Brush.Accent}"
-                            CornerRadius="5"
-                            Margin="0,0,14,0">
+                            CornerRadius="8"
+                            Margin="0,0,12,0">
                         <TextBlock Text="?"
-                                   Foreground="{StaticResource Brush.WindowBackground}"
-                                   FontSize="32"
+                                   Foreground="#FFFFFF"
+                                   FontSize="28"
                                    FontWeight="Bold"
                                    HorizontalAlignment="Center"
                                    VerticalAlignment="Center"/>
@@ -182,7 +195,7 @@
                                    Foreground="{StaticResource Brush.Text}"/>
                         <TextBlock Text="Visibility diagnostics for Revit views (Host &amp; Linked elements)"
                                    Foreground="{StaticResource Brush.Subtext}"
-                                   FontSize="13"/>
+                                   FontSize="12.5"/>
                     </StackPanel>
 
                     <StackPanel Grid.Column="2"
@@ -190,24 +203,32 @@
                                 VerticalAlignment="Center">
                         <Button x:Name="BtnPickElement"
                                 Content="Pick Element"
-                                Style="{StaticResource Button.CompactSecondary}"
-                                Margin="0,0,8,0"/>
+                                Style="{StaticResource Button.CompactPrimary}"
+                                Margin="0,0,6,0"
+                                ToolTip="Pick one host-model element in Revit"/>
                         <Button x:Name="BtnPickLinked"
                                 Content="Pick Linked"
-                                Style="{StaticResource Button.CompactSecondary}"/>
+                                Style="{StaticResource Button.CompactSecondary}"
+                                Margin="0,0,6,0"
+                                ToolTip="Pick one element inside a Revit Link"/>
+                        <Button x:Name="BtnUseSelection"
+                                Content="Use Selection"
+                                Style="{StaticResource Button.CompactSecondary}"
+                                ToolTip="Load the currently selected single element in Revit"/>
                     </StackPanel>
                 </Grid>
 
-                <!-- Selected Element & Target Summary Card -->
+                <!-- Selected Element & Quick ID Lookup Card -->
                 <Border Grid.Row="1"
                         Background="{StaticResource Brush.Surface}"
                         BorderBrush="{StaticResource Brush.Border}"
                         BorderThickness="1"
-                        CornerRadius="5"
-                        Padding="14"
+                        CornerRadius="6"
+                        Padding="14,11"
                         Margin="0,0,0,12">
                     <Grid>
                         <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                             <RowDefinition Height="Auto"/>
                         </Grid.RowDefinitions>
@@ -215,22 +236,26 @@
                             <ColumnDefinition Width="*"/>
                             <ColumnDefinition Width="Auto"/>
                         </Grid.ColumnDefinitions>
+
                         <TextBlock x:Name="TxtElementTitle"
                                    Grid.Row="0"
                                    Grid.Column="0"
-                                   Text="Selected element"
+                                   Text="No element selected"
                                    FontSize="15"
                                    FontWeight="SemiBold"
                                    Foreground="{StaticResource Brush.Text}"
                                    TextWrapping="Wrap"
                                    Margin="0,0,16,0"/>
+
                         <TextBlock x:Name="TxtElementSubtitle"
                                    Grid.Row="1"
                                    Grid.Column="0"
-                                   Text="Host-model element"
+                                   Text="Click 'Pick Element', 'Pick Linked', 'Use Selection', or enter an Element ID below."
                                    Foreground="{StaticResource Brush.Subtext}"
+                                   FontSize="12"
                                    TextWrapping="Wrap"
-                                   Margin="0,4,0,0"/>
+                                   Margin="0,3,16,0"/>
+
                         <StackPanel x:Name="PanelHeaderTarget"
                                     Grid.Row="0"
                                     Grid.Column="1"
@@ -238,22 +263,47 @@
                                     Visibility="Collapsed"
                                     HorizontalAlignment="Right"
                                     VerticalAlignment="Center"
-                                    Margin="24,0,0,0">
+                                    Margin="16,0,0,0">
                             <TextBlock Text="Target view"
                                        Foreground="{StaticResource Brush.Subtext}"
-                                       FontSize="12"
+                                       FontSize="11.5"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Right"/>
                             <TextBlock x:Name="TxtHeaderTargetView"
                                        Text=""
-                                       FontSize="15"
+                                       FontSize="14"
                                        FontWeight="SemiBold"
                                        Foreground="{StaticResource Brush.Text}"
                                        TextWrapping="Wrap"
-                                       MaxWidth="420"
+                                       MaxWidth="360"
                                        HorizontalAlignment="Right"
                                        TextAlignment="Right"
-                                       Margin="0,4,0,0"/>
+                                       Margin="0,2,0,0"/>
+                        </StackPanel>
+
+                        <!-- Quick Element ID Lookup Row -->
+                        <StackPanel Grid.Row="2"
+                                    Grid.Column="0"
+                                    Grid.ColumnSpan="2"
+                                    Orientation="Horizontal"
+                                    Margin="0,9,0,0">
+                            <TextBlock Text="Element ID:"
+                                       FontSize="12"
+                                       FontWeight="SemiBold"
+                                       Foreground="{StaticResource Brush.Subtext}"
+                                       VerticalAlignment="Center"
+                                       Margin="0,0,8,0"/>
+                            <TextBox x:Name="TxtElementId"
+                                     Style="{StaticResource TextBox.Standard}"
+                                     Width="160"
+                                     Height="28"
+                                     Padding="7,2"
+                                     FontSize="12"
+                                     ToolTip="Enter or paste a host Element ID and press Enter"/>
+                            <Button x:Name="BtnFindId"
+                                    Content="Load ID"
+                                    Style="{StaticResource Button.CompactSecondary}"
+                                    Margin="6,0,0,0"/>
                         </StackPanel>
                     </Grid>
                 </Border>
@@ -263,15 +313,25 @@
                     <Border Background="{StaticResource Brush.Surface}"
                             BorderBrush="{StaticResource Brush.Border}"
                             BorderThickness="1"
-                            CornerRadius="5"
+                            CornerRadius="6"
                             Padding="16">
                         <StackPanel>
-                            <TextBlock Text="Where is it missing?"
-                                       FontSize="{StaticResource Font.SectionSize}"
-                                       FontWeight="SemiBold"
-                                       Foreground="{StaticResource Brush.Text}"
-                                       Margin="0,0,0,4"/>
-                            <TextBlock Text="Choose the view where you expected to see the selected element (double-click a view to analyze immediately)."
+                            <DockPanel LastChildFill="False" Margin="0,0,0,4">
+                                <TextBlock Text="Where is it missing?"
+                                           FontSize="{StaticResource Font.SectionSize}"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource Brush.Text}"
+                                           DockPanel.Dock="Left"/>
+                                <Button x:Name="BtnRefreshViews"
+                                        Content="Refresh Views"
+                                        Style="{StaticResource Button.CompactSecondary}"
+                                        Height="24"
+                                        Padding="8,0"
+                                        FontSize="11"
+                                        DockPanel.Dock="Right"
+                                        ToolTip="Refresh the list of graphical views from Revit (F5)"/>
+                            </DockPanel>
+                            <TextBlock Text="Choose the view where you expected to see the element (double-click a view or press Enter to analyze)."
                                        Foreground="{StaticResource Brush.Subtext}"
                                        FontSize="{StaticResource Font.StatusSize}"
                                        TextWrapping="Wrap"
@@ -280,31 +340,61 @@
                             <Grid Margin="0,0,0,8">
                                 <Grid.ColumnDefinitions>
                                     <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
                                     <ColumnDefinition Width="12"/>
-                                    <ColumnDefinition Width="190"/>
+                                    <ColumnDefinition Width="195"/>
+                                    <ColumnDefinition Width="12"/>
+                                    <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
+
                                 <StackPanel Grid.Column="0">
-                                    <TextBlock Text="Search views"
+                                    <TextBlock Text="Search views (name, type, or sheet)"
                                                FontWeight="SemiBold"
+                                               FontSize="12"
                                                Foreground="{StaticResource Brush.Text}"
-                                               Margin="0,0,0,5"/>
+                                               Margin="0,0,0,4"/>
                                     <TextBox x:Name="TxtSearch"
                                              Style="{StaticResource TextBox.Standard}"
                                              Text=""/>
                                 </StackPanel>
-                                <StackPanel Grid.Column="2">
+
+                                <Button x:Name="BtnClearSearch"
+                                        Grid.Column="1"
+                                        Content="×"
+                                        Width="30"
+                                        Height="32"
+                                        Margin="4,0,0,0"
+                                        VerticalAlignment="Bottom"
+                                        Style="{StaticResource Button.CompactSecondary}"
+                                        FontSize="14"
+                                        FontWeight="Bold"
+                                        Padding="0"
+                                        ToolTip="Clear search"/>
+
+                                <StackPanel Grid.Column="3">
                                     <TextBlock Text="View type"
                                                FontWeight="SemiBold"
+                                               FontSize="12"
                                                Foreground="{StaticResource Brush.Text}"
-                                               Margin="0,0,0,5"/>
+                                               Margin="0,0,0,4"/>
                                     <ComboBox x:Name="ComboViewType"
                                               Style="{StaticResource ComboBox.Standard}"/>
                                 </StackPanel>
+
+                                <CheckBox x:Name="ChkOpenViewsOnly"
+                                          Grid.Column="5"
+                                          Content="Open views only"
+                                          VerticalAlignment="Bottom"
+                                          Margin="0,0,0,7"
+                                          Foreground="{StaticResource Brush.Text}"
+                                          FontSize="12"
+                                          FontWeight="Medium"/>
                             </Grid>
 
                             <DockPanel Margin="0,4,0,5" LastChildFill="False">
-                                <TextBlock Text="Missing from view"
+                                <TextBlock Text="Target views"
                                            FontWeight="SemiBold"
+                                           FontSize="12"
                                            Foreground="{StaticResource Brush.Text}"
                                            DockPanel.Dock="Left"/>
                                 <TextBlock x:Name="TxtViewMatchCount"
@@ -317,7 +407,7 @@
 
                             <ListBox x:Name="ListViews"
                                      Style="{StaticResource ListBox.Standard}"
-                                     Height="230"
+                                     Height="240"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
 
                             <TextBlock x:Name="TxtTargetSummary"
@@ -339,65 +429,104 @@
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
                         <RowDefinition Height="Auto"/>
+                        <RowDefinition Height="Auto"/>
                     </Grid.RowDefinitions>
 
-                    <StackPanel Grid.Row="0"
-                                Orientation="Horizontal"
-                                Margin="0,0,0,10">
-                        <StackPanel Orientation="Horizontal"
-                                    VerticalAlignment="Center">
-                            <TextBlock x:Name="TxtResultMarker"
-                                       Text="!"
-                                       Width="28"
-                                       Height="28"
-                                       Background="{StaticResource Brush.Accent}"
-                                       Foreground="{StaticResource Brush.WindowBackground}"
-                                       FontWeight="Bold"
-                                       FontSize="18"
-                                       TextAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,10,0"/>
-                            <TextBlock x:Name="TxtBlockerCount"
-                                       Text="0 blockers remaining"
-                                       FontSize="17"
-                                       FontWeight="Bold"
-                                       Foreground="{StaticResource Brush.Text}"
-                                       VerticalAlignment="Center"/>
+                    <!-- Summary Bar + Quick Actions -->
+                    <DockPanel Grid.Row="0" Margin="0,0,0,10" LastChildFill="False">
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Left">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border x:Name="BadgeResultMarker"
+                                        Width="28"
+                                        Height="28"
+                                        CornerRadius="5"
+                                        Background="{StaticResource Brush.Accent}"
+                                        Margin="0,0,10,0">
+                                    <TextBlock x:Name="TxtResultMarker"
+                                               Text="!"
+                                               Foreground="#FFFFFF"
+                                               FontWeight="Bold"
+                                               FontSize="16"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="TxtBlockerCount"
+                                           Text="0 blockers remaining"
+                                           FontSize="16"
+                                           FontWeight="Bold"
+                                           Foreground="{StaticResource Brush.Text}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
+
+                            <StackPanel x:Name="PanelPossibleSummary"
+                                        Orientation="Horizontal"
+                                        VerticalAlignment="Center"
+                                        Visibility="Collapsed"
+                                        Margin="16,0,0,0">
+                                <Border x:Name="BadgePossibleMarker"
+                                        Width="26"
+                                        Height="26"
+                                        CornerRadius="5"
+                                        Background="{StaticResource Brush.Warning}"
+                                        Margin="0,0,8,0">
+                                    <TextBlock x:Name="TxtPossibleSummaryMarker"
+                                               Text="?"
+                                               Foreground="#FFFFFF"
+                                               FontWeight="Bold"
+                                               FontSize="15"
+                                               HorizontalAlignment="Center"
+                                               VerticalAlignment="Center"/>
+                                </Border>
+                                <TextBlock x:Name="TxtPossibleSummary"
+                                           Text="0 possible issues"
+                                           FontSize="15"
+                                           FontWeight="SemiBold"
+                                           Foreground="{StaticResource Brush.Text}"
+                                           VerticalAlignment="Center"/>
+                            </StackPanel>
                         </StackPanel>
-                        <StackPanel x:Name="PanelPossibleSummary"
-                                    Orientation="Horizontal"
-                                    VerticalAlignment="Center"
+
+                        <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+                            <Button x:Name="BtnFixAll"
+                                    Content="Fix All Safe"
+                                    Style="{StaticResource Button.CompactPrimary}"
                                     Visibility="Collapsed"
-                                    Margin="18,0,0,0">
-                            <TextBlock x:Name="TxtPossibleSummaryMarker"
-                                       Text="?"
-                                       Width="28"
-                                       Height="28"
-                                       Background="{StaticResource Brush.Warning}"
-                                       Foreground="{StaticResource Brush.WindowBackground}"
-                                       FontWeight="Bold"
-                                       FontSize="18"
-                                       TextAlignment="Center"
-                                       VerticalAlignment="Center"
-                                       Margin="0,0,10,0"/>
-                            <TextBlock x:Name="TxtPossibleSummary"
-                                       Text="0 possible issues"
-                                       FontSize="17"
-                                       FontWeight="Bold"
-                                       Foreground="{StaticResource Brush.Text}"
-                                       VerticalAlignment="Center"/>
+                                    Margin="0,0,6,0"
+                                    ToolTip="Apply all safe, unlocked fixes in one undoable Revit TransactionGroup"/>
+                            <Button x:Name="BtnCopyReport"
+                                    Content="Copy Report"
+                                    Style="{StaticResource Button.CompactSecondary}"
+                                    ToolTip="Copy diagnostic report to clipboard as Markdown"/>
                         </StackPanel>
-                    </StackPanel>
+                    </DockPanel>
+
+                    <!-- Ground-Truth Visibility Banner -->
+                    <Border x:Name="BorderActualVisBanner"
+                            Grid.Row="1"
+                            Visibility="Collapsed"
+                            Background="{StaticResource Brush.InfoSurface}"
+                            BorderBrush="{StaticResource Brush.InfoBorder}"
+                            BorderThickness="1"
+                            CornerRadius="6"
+                            Padding="11,8"
+                            Margin="0,0,0,8">
+                        <TextBlock x:Name="TxtActualVisBanner"
+                                   Text=""
+                                   Foreground="{StaticResource Brush.Text}"
+                                   FontSize="12"
+                                   FontWeight="Medium"
+                                   TextWrapping="Wrap"/>
+                    </Border>
 
                     <!-- View Template Info Banner -->
                     <Border x:Name="BorderTemplateBanner"
-                            Grid.Row="1"
+                            Grid.Row="2"
                             Visibility="Collapsed"
                             Background="{StaticResource Brush.Overlay}"
                             BorderBrush="{StaticResource Brush.Border}"
                             BorderThickness="1"
-                            CornerRadius="5"
-                            Padding="10,7"
+                            CornerRadius="6"
+                            Padding="11,7"
                             Margin="0,0,0,10">
                         <TextBlock x:Name="TxtTemplateBanner"
                                    Text=""
@@ -407,14 +536,14 @@
                     </Border>
 
                     <StackPanel x:Name="PanelConfirmed"
-                                Grid.Row="2"/>
+                                Grid.Row="3"/>
 
                     <Border x:Name="BorderPossibleIssues"
-                            Grid.Row="3"
+                            Grid.Row="4"
                             Background="{StaticResource Brush.Surface}"
                             BorderBrush="{StaticResource Brush.Border}"
                             BorderThickness="1"
-                            CornerRadius="5"
+                            CornerRadius="6"
                             Padding="10"
                             Margin="0,0,0,8">
                         <StackPanel>
@@ -433,7 +562,7 @@
                                 </DockPanel>
                             </Button>
                             <TextBlock x:Name="TxtPossibleHelp"
-                                       Text="These are conditions that may affect visibility, but Revit did not provide enough evidence to confirm them as blockers."
+                                       Text="These conditions may affect visibility, though Revit did not provide conclusive evidence to confirm them as blockers."
                                        Foreground="{StaticResource Brush.Subtext}"
                                        FontSize="{StaticResource Font.StatusSize}"
                                        TextWrapping="Wrap"
@@ -444,11 +573,11 @@
                         </StackPanel>
                     </Border>
 
-                    <Border Grid.Row="4"
+                    <Border Grid.Row="5"
                             Background="{StaticResource Brush.Surface}"
                             BorderBrush="{StaticResource Brush.Border}"
                             BorderThickness="1"
-                            CornerRadius="5"
+                            CornerRadius="6"
                             Padding="10">
                         <StackPanel>
                             <Button x:Name="BtnPassedToggle"
@@ -470,7 +599,6 @@
                                         Visibility="Collapsed"/>
                         </StackPanel>
                     </Border>
-
                 </Grid>
             </Grid>
         </ScrollViewer>
@@ -479,8 +607,8 @@
         <Border Grid.Row="1"
                 BorderBrush="{StaticResource Brush.Border}"
                 BorderThickness="0,1,0,0"
-                Background="{StaticResource Brush.WindowBackground}"
-                Padding="16,12">
+                Background="#FFFFFF"
+                Padding="18,11">
             <Grid>
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*"/>
@@ -494,7 +622,7 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock x:Name="TxtStatus"
                            Grid.Column="0"
-                           Text="Choose the view where the element is missing."
+                           Text="Pick an element or enter its ID, then choose a target view."
                            TextWrapping="Wrap"
                            FontSize="{StaticResource Font.StatusSize}"
                            Foreground="{StaticResource Brush.Subtext}"
@@ -503,7 +631,7 @@
                 <Button x:Name="BtnBack"
                         Grid.Column="1"
                         Content="Back"
-                        Width="90"
+                        Width="86"
                         Visibility="Collapsed"
                         Style="{StaticResource Button.Secondary}"/>
                 <Button x:Name="BtnOpenView"
@@ -514,24 +642,24 @@
                         Style="{StaticResource Button.Secondary}"/>
                 <Button x:Name="BtnCancel"
                         Grid.Column="5"
-                        Content="Cancel"
-                        Width="100"
+                        Content="Close"
+                        Width="92"
                         Style="{StaticResource Button.Secondary}"/>
                 <Button x:Name="BtnAnalyze"
                         Grid.Column="7"
                         Content="Analyze"
-                        Width="110"
+                        Width="108"
                         Style="{StaticResource Button.Primary}"/>
                 <Button x:Name="BtnRecheck"
                         Grid.Column="5"
                         Content="Recheck"
-                        Width="100"
+                        Width="96"
                         Visibility="Collapsed"
                         Style="{StaticResource Button.Secondary}"/>
                 <Button x:Name="BtnClose"
                         Grid.Column="7"
                         Content="Close"
-                        Width="100"
+                        Width="92"
                         Visibility="Collapsed"
                         Style="{StaticResource Button.Primary}"/>
             </Grid>

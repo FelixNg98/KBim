@@ -1,66 +1,101 @@
 # -*- coding: utf-8 -*-
 __title__ = "Why Not Here?"
 __persistentengine__ = True
-__doc__ = """Version = 0.4.0
+__doc__ = """Version = 0.5.0
 Date    = 05.12.2026
-Target Revit Versions = 2024+
+Target Revit Versions = 2022-2026+ (Enhanced RVT Link checks on 2024+)
 pyRevit Version       = 5.x
 ________________________________________________________________
 Description:
-Pick or use one host-model or linked-model element, choose a target graphical
-view, and show visibility diagnostics in a modeless WPF form.
-
-The report is grouped into confirmed blockers, possible issues, and checks that
-passed. Direct fixes are offered only for scoped, reversible view settings that
-are not locked by a View Template or Scope Box.
+Opens a modeless white-themed WPF diagnostic window immediately so you can
+pick a host or linked element, use your current selection, or enter an
+Element ID directly inside the UI, then diagnose why it is not visible in
+any target graphical view (with safe, reversible fixes).
 
 ________________________________________________________________
 How-To:
-1. Select one element or run the tool and pick a host or linked element.
-2. Filter/search and choose a target graphical view (or double-click it).
-3. Review blockers, possible issues, and passed checks; apply safe fixes or
-   open & zoom directly to the target view.
-4. Pick another element directly from the header or click Recheck at any time.
+1. Click "Why Not Here?" to open the diagnostic window immediately.
+   (If a single element is already selected in Revit, it is pre-loaded.)
+2. Click Pick Element, Pick Linked, Use Selection, or enter an Element ID.
+3. Filter/search target views (including Active/Open views and Detail/Callout
+   views) and click Analyze (or double-click / press Enter).
+4. Review confirmed blockers, possible issues, ground-truth visibility check,
+   and passed checks; apply single fixes or Fix All Safe, copy report, or
+   Open & Zoom directly to the target view.
 
 ________________________________________________________________
 Last Updates:
-- [05.12.2026] v0.4.0 Major upgrade & modular refactor:
-  * Split into models.py, revit_utils.py, diagnostics.py, fixes.py, ui.py.
-  * Fixed stale global uidoc/doc with __persistentengine__ = True across documents.
-  * Added View Template lock detection & banner, Scope Box guard, Temporary Hide/Isolate check & reset.
-  * Upgraded Phase check (evaluates PhaseFilter presentation via Element.GetPhaseStatus).
-  * Upgraded Design Option check (Primary vs Secondary under <Automatic>).
-  * Added Subcategory visibility check, Plan Region overlap check, Far Clipping 2D/3D crop check, Detail Level check.
-  * Added Linked-model element support (Pick Linked + link visibility & transformed geometry checks).
-  * Preserved element graphic overrides during Unhide and preserved Undo history across Recheck.
-  * Upgraded WPF UI with Pick Element / Pick Linked, View Type filter, ListBox view picker, and Open & Zoom.
-- [27.06.2026] v0.3.17 Split blocker and possible issue header statuses.
+- [05.12.2026] v0.5.0 Complete 3-Phase Upgrade:
+  * Removed blocking PickObject on launch: opens WPF window immediately for
+    in-UI picking (Pick Element, Pick Linked, Use Selection, Load by ID).
+  * Redesigned UI with clean pure-white (#FFFFFF) background, copyable
+    evidence fields, Open Views Only filter, Details & Callouts support,
+    Fix All Safe (single TransactionGroup), Copy Report, and shortcuts.
+  * Moved modules to namespaced lib/WhyNotHere/ package (eliminates
+    sys.modules collisions under __persistentengine__ = True) and reused
+    lib/Service/revit_compat.py + active Project Units formatting.
+  * Fixed critical bugs: ViewPlan CropBox Z false positives, Section/Elevation
+    Behind-Cut vs Far Clip separation, 3D Section Box + Crop Box combo,
+    Unlimited PlanViewRange & RCP (CeilingPlan) support, linked category
+    View Template lock, Workset Undo restoring UseGlobalSetting, IsValidObject
+    and IsModifiable guards, and busy cursor/card locking.
+  * Added new diagnostics: Ground-truth FilteredElementCollector visibility
+    check, Master Category toggles (AreModelCategoriesHidden, etc.), Revit 2024+
+    RevitLinkGraphicsSettings (ByHostView/ByLinkedView/Custom) + link workset
+    & phase mapping, Structural non-bearing wall check, PartsVisibility,
+    View Scale (coarser than), Non-MEP above-cut, Family orientation visibility,
+    and new safe fixes (Expand 3D Section Box, Far Clip Offset, Multi-subcategory,
+    Master Category toggle, Detail Level).
+- [05.12.2026] v0.4.0 Modular refactor, template lock, linked support.
 - [25.06.2026] v0.1 Initial tool.
 
 ________________________________________________________________
-Author: Dimitris Koumantakis (upgraded in KBim)"""
+Author: Dimitris Koumantakis (upgraded in KTool)"""
 
 import os
 import sys
 import traceback
 
-_TOOL_DIR = os.path.dirname(os.path.abspath(__file__))
-if _TOOL_DIR not in sys.path:
-    sys.path.insert(0, _TOOL_DIR)
+
+def _ensure_lib_path():
+    """Walk up from pushbutton directory and add KTool lib folder to sys.path."""
+    curr = os.path.dirname(os.path.abspath(__file__))
+    while curr and os.path.dirname(curr) != curr:
+        lib_candidate = os.path.join(curr, "lib")
+        if os.path.isdir(lib_candidate):
+            for p in (lib_candidate, curr):
+                if p not in sys.path:
+                    sys.path.insert(0, p)
+            break
+        curr = os.path.dirname(curr)
+
+
+_ensure_lib_path()
 
 from Autodesk.Revit.UI import ExternalEvent
 from pyrevit import forms, script
 
-from models import TOOL_NAME
-from revit_utils import (
-    get_initial_element_target,
-    get_selected_single_element_target,
-    ids_are_equal,
-    require_active_uidoc_and_doc,
-)
-from ui import WhyNotHereExternalHandler, WhyNotHereWindow
+try:
+    from WhyNotHere.models import TOOL_NAME
+    from WhyNotHere.revit_utils import (
+        collect_target_views,
+        get_selected_single_element_target,
+        ids_are_equal,
+        require_active_uidoc_and_doc,
+    )
+    from WhyNotHere.ui import WhyNotHereExternalHandler, WhyNotHereWindow
+except ImportError:
+    from lib.WhyNotHere.models import TOOL_NAME
+    from lib.WhyNotHere.revit_utils import (
+        collect_target_views,
+        get_selected_single_element_target,
+        ids_are_equal,
+        require_active_uidoc_and_doc,
+    )
+    from lib.WhyNotHere.ui import WhyNotHereExternalHandler, WhyNotHereWindow
 
 logger = script.get_logger()
+_XAML_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "WhyNotHere.xaml")
 
 try:
     _WNH_STATE
@@ -96,13 +131,25 @@ def main():
                 if _same_document(existing_ui.revit_doc, revit_doc):
                     existing_ui.uidoc = uidoc
                     selected = get_selected_single_element_target(uidoc)
+                    refreshed_views = collect_target_views(uidoc, revit_doc)
                     if (
                         selected is not None
-                        and existing_ui.element_target is not None
-                        and not existing_ui.element_target.is_linked
-                        and not ids_are_equal(selected.element.Id, existing_ui.element_target.element.Id)
+                        and (
+                            existing_ui.element_target is None
+                            or (
+                                not existing_ui.element_target.is_linked
+                                and not ids_are_equal(selected.element.Id, existing_ui.element_target.element.Id)
+                            )
+                        )
                     ):
-                        existing_ui.set_element_target(selected, auto_reanalyze=True)
+                        existing_ui.set_element_target(
+                            selected,
+                            auto_reanalyze=True,
+                            refreshed_views=refreshed_views
+                        )
+                    else:
+                        existing_ui.target_views = refreshed_views
+                        existing_ui.filter_view_list()
                     existing_ui.activate()
                     return
                 # Switched to a different Revit document -> close stale window
@@ -113,10 +160,23 @@ def main():
         _WNH_STATE["handler"] = None
         _WNH_STATE["ext_event"] = None
 
-    element_target = get_initial_element_target(uidoc)
+    # Open UI immediately without blocking PickObject!
+    # Pre-load current selection only if exactly 1 valid host element is already selected.
+    element_target = get_selected_single_element_target(uidoc)
+    initial_views = collect_target_views(uidoc, revit_doc)
+
     handler = WhyNotHereExternalHandler(_WNH_STATE)
     ext_event = ExternalEvent.Create(handler)
-    ui = WhyNotHereWindow(uidoc, revit_doc, element_target, ext_event, handler, _WNH_STATE)
+    ui = WhyNotHereWindow(
+        uidoc,
+        revit_doc,
+        element_target,
+        initial_views,
+        _XAML_FILE,
+        ext_event,
+        handler,
+        _WNH_STATE
+    )
 
     _WNH_STATE["handler"] = handler
     _WNH_STATE["ext_event"] = ext_event
