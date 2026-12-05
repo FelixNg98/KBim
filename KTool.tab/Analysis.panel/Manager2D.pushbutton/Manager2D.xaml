@@ -456,6 +456,7 @@
                           BorderThickness="0"
                           Background="#FFFFFF"
                           Padding="4"
+                          ScrollViewer.CanContentScroll="True"
                           VirtualizingStackPanel.IsVirtualizing="True"
                           VirtualizingStackPanel.VirtualizationMode="Recycling">
                     <TreeView.ItemContainerStyle>
@@ -503,6 +504,8 @@
                           IsReadOnly="True"
                           SelectionMode="Extended"
                           SelectionUnit="FullRow"
+                          RowHeight="26"
+                          ColumnHeaderHeight="30"
                           CanUserAddRows="False"
                           CanUserDeleteRows="False"
                           CanUserResizeRows="False"
@@ -513,9 +516,23 @@
                           RowBackground="#FFFFFF"
                           AlternatingRowBackground="#F8FAFC"
                           HeadersVisibility="Column"
+                          ScrollViewer.CanContentScroll="True"
                           EnableRowVirtualization="True"
                           EnableColumnVirtualization="True"
+                          VirtualizingPanel.IsVirtualizing="True"
+                          VirtualizingPanel.VirtualizationMode="Recycling"
                           VirtualizingPanel.IsVirtualizingWhenGrouping="True">
+                    <DataGrid.ColumnHeaderStyle>
+                        <Style TargetType="DataGridColumnHeader">
+                            <Setter Property="Background" Value="#F8FAFC"/>
+                            <Setter Property="Foreground" Value="#334155"/>
+                            <Setter Property="FontWeight" Value="SemiBold"/>
+                            <Setter Property="FontSize" Value="12"/>
+                            <Setter Property="Padding" Value="8,4"/>
+                            <Setter Property="BorderBrush" Value="#E2E8F0"/>
+                            <Setter Property="BorderThickness" Value="0,0,1,1"/>
+                        </Style>
+                    </DataGrid.ColumnHeaderStyle>
                     <DataGrid.GroupStyle>
                         <GroupStyle>
                             <GroupStyle.ContainerStyle>

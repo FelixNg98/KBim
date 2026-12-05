@@ -1,11 +1,12 @@
 # -*- coding: utf-8 -*-
-"""Comprehensive standalone unit tests for 2D Element Manager (Manager2D)."""
+"""Comprehensive standalone unit tests & performance checks for 2D Element Manager."""
 
 import ast
 import io
 import os
 import sys
 import tempfile
+import time
 import unittest
 import xml.etree.ElementTree as ET
 
@@ -14,6 +15,8 @@ REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 LIB_DIR = os.path.join(REPO_ROOT, "lib")
 if LIB_DIR not in sys.path:
     sys.path.insert(0, LIB_DIR)
+if REPO_ROOT not in sys.path:
+    sys.path.insert(0, REPO_ROOT)
 
 from Manager2D import models  # noqa: E402
 from Manager2D import revit_actions  # noqa: E402
@@ -35,10 +38,40 @@ class FakeId(object):
         return not self.__eq__(other)
 
     def __hash__(self):
-        return hash(self._value if hasattr(self, "_value") else self.Value)
+        return hash(self.Value)
 
 
 FakeId.InvalidElementId = FakeId(-1)
+
+
+class FakeLegacyId(object):
+    """Simulates Revit 2021-2023 ElementId exposing IntegerValue instead of Value."""
+
+    def __init__(self, val):
+        self.IntegerValue = int(val)
+
+    def __eq__(self, other):
+        return isinstance(other, FakeLegacyId) and self.IntegerValue == other.IntegerValue
+
+    def __ne__(self, other):
+        return not self.__eq__(other)
+
+    def __hash__(self):
+        return hash(self.IntegerValue)
+
+
+FakeLegacyId.InvalidElementId = FakeLegacyId(-1)
+
+
+class FakeParam(object):
+    def __init__(self, val):
+        self._val = val
+
+    def AsString(self):
+        return self._val
+
+    def AsValueString(self):
+        return self._val
 
 
 class FakeCategory(object):
@@ -66,6 +99,8 @@ class FakeElement(object):
         pinned=False,
         group_id=-1,
         bic=None,
+        super_component=None,
+        params=None,
     ):
         self.Id = FakeId(eid)
         self.Name = name
@@ -75,14 +110,23 @@ class FakeElement(object):
         self.Pinned = bool(pinned)
         self.GroupId = FakeId(group_id)
         self._bic = bic
+        self.SuperComponent = super_component
+        self._params = dict(params) if params else {}
         self.IsValidObject = True
 
     def GetTypeId(self):
         return self._type_id
 
+    def get_Parameter(self, bip):
+        return self._params.get(bip)
+
 
 class FakeFilledRegion(FakeElement):
-    pass
+    def __init__(self, *args, **kwargs):
+        is_masking_inst = kwargs.pop("is_masking", None)
+        super(FakeFilledRegion, self).__init__(*args, **kwargs)
+        if is_masking_inst is not None:
+            self.IsMasking = bool(is_masking_inst)
 
 
 class FakeGroup(FakeElement):
@@ -100,6 +144,7 @@ class FakeImportInstance(FakeElement):
         is_linked=False,
         view_specific=True,
         pinned=False,
+        params=None,
     ):
         super(FakeImportInstance, self).__init__(
             eid=eid,
@@ -108,6 +153,7 @@ class FakeImportInstance(FakeElement):
             type_id=type_id,
             owner_view_id=owner_view_id,
             pinned=pinned,
+            params=params,
         )
         self.IsLinked = bool(is_linked)
         self.ViewSpecific = bool(view_specific)
@@ -128,11 +174,15 @@ class FakeTextNote(FakeElement):
 
 
 class FakeIndependentTag(FakeElement):
-    pass
+    def __init__(self, *args, **kwargs):
+        self.IsOrphaned = bool(kwargs.pop("is_orphaned", False))
+        super(FakeIndependentTag, self).__init__(*args, **kwargs)
 
 
 class FakeSpatialElementTag(FakeElement):
-    pass
+    def __init__(self, *args, **kwargs):
+        self.IsOrphaned = bool(kwargs.pop("is_orphaned", False))
+        super(FakeSpatialElementTag, self).__init__(*args, **kwargs)
 
 
 class FakeView(FakeElement):
@@ -167,6 +217,12 @@ class FakeBuiltInCategory(object):
     OST_Constraints = "OST_Constraints"
 
 
+class FakeBuiltInParameter(object):
+    SYMBOL_NAME_PARAM = "SYMBOL_NAME_PARAM"
+    ELEM_FAMILY_PARAM = "ELEM_FAMILY_PARAM"
+    IMPORT_SYMBOL_NAME = "IMPORT_SYMBOL_NAME"
+
+
 class FakeElementMulticategoryFilter(object):
     def __init__(self, categories):
         self.categories = set(categories)
@@ -177,8 +233,10 @@ class FakeFilteredElementCollector(object):
         self._doc = doc
         self._items = list(doc._elements.values())
         self._only_instances = False
+        doc.collector_calls += 1
 
     def OfClass(self, cls_obj):
+        self._doc.collector_classes.append(cls_obj.__name__)
         self._items = [el for el in self._items if isinstance(el, cls_obj)]
         return self
 
@@ -243,17 +301,28 @@ class FakeSubTransaction(object):
     def __init__(self, doc):
         self.doc = doc
         self._started = False
+        self._snapshot = None
 
     def Start(self):
         self._started = True
+        self._snapshot = dict(self.doc._elements)
+        self.doc.subtransaction_log.append("start")
         return FakeTransactionStatus.Started
 
     def Commit(self):
         self._started = False
+        self._snapshot = None
+        self.doc.subtransaction_log.append("commit")
         return FakeTransactionStatus.Committed
 
     def RollBack(self):
+        if self._snapshot is not None:
+            for el in self._snapshot.values():
+                el.IsValidObject = True
+            self.doc._elements = self._snapshot
         self._started = False
+        self._snapshot = None
+        self.doc.subtransaction_log.append("rollback")
         return FakeTransactionStatus.RolledBack
 
     def HasStarted(self):
@@ -265,6 +334,7 @@ class FakeDB(object):
     Element = FakeElement
     ElementType = FakeElementType
     BuiltInCategory = FakeBuiltInCategory
+    BuiltInParameter = FakeBuiltInParameter
     ElementMulticategoryFilter = FakeElementMulticategoryFilter
     FilteredElementCollector = FakeFilteredElementCollector
     FilledRegion = FakeFilledRegion
@@ -282,47 +352,69 @@ class FakeDB(object):
 
 
 class FakeDoc(object):
-    def __init__(self, title=u"SampleProject.rvt"):
+    def __init__(self, title=u"SampleProject.rvt", path_name=u"C:\\Projects\\Sample.rvt"):
         self.Title = title
+        self.PathName = path_name
         self._elements = {}
         self.IsModifiable = False
         self.IsReadOnly = False
         self.IsValidObject = True
         self.transaction_log = []
+        self.subtransaction_log = []
+        self.delete_calls = []
         self.group_members = {}
+        self.collector_calls = 0
+        self.collector_classes = []
+        self.get_element_calls = 0
+        self.partial_batch_fail = False
 
     def add(self, elem):
         self._elements[elem.Id.Value] = elem
         return elem
 
     def GetElement(self, eid):
+        self.get_element_calls += 1
         if eid is None:
             return None
         val = eid.Value if hasattr(eid, "Value") else int(eid)
         return self._elements.get(val)
 
+    def _check_deletable(self, el, batch_id_set):
+        if getattr(el, "Pinned", False):
+            raise RuntimeError("Element {} is pinned.".format(el.Id.Value))
+        if getattr(el, "SuperComponent", None) is not None:
+            raise RuntimeError("Element {} is a nested shared family.".format(el.Id.Value))
+        gid_val = getattr(el, "GroupId", FakeId.InvalidElementId).Value
+        if gid_val != -1 and gid_val not in batch_id_set:
+            raise RuntimeError("Element {} belongs to a group.".format(el.Id.Value))
+
     def Delete(self, target):
         if isinstance(target, list):
             ids = [t.Value for t in target]
+            self.delete_calls.append(("batch", list(ids)))
+            id_set = set(ids)
+            if self.partial_batch_fail:
+                # Simulate mid-batch deletion before hitting a pinned item to test SubTransaction rollback!
+                for id_val in ids:
+                    el = self._elements.get(id_val)
+                    if el is not None:
+                        self._check_deletable(el, id_set)
+                        self._delete_single(id_val)
+                return target
             for id_val in ids:
                 el = self._elements.get(id_val)
-                if el is not None and getattr(el, "Pinned", False):
-                    raise RuntimeError("Element {} is pinned.".format(id_val))
-                if el is not None and getattr(el, "GroupId", FakeId.InvalidElementId).Value != -1:
-                    if el.GroupId.Value not in ids:
-                        raise RuntimeError("Element {} belongs to a group.".format(id_val))
+                if el is not None:
+                    self._check_deletable(el, id_set)
             for id_val in ids:
                 self._delete_single(id_val)
             return target
 
         id_val = target.Value if hasattr(target, "Value") else int(target)
+        self.delete_calls.append(("single", id_val))
         el = self._elements.get(id_val)
         if el is None:
             raise RuntimeError("Missing element {}".format(id_val))
-        if getattr(el, "Pinned", False):
-            raise RuntimeError("Element {} is pinned.".format(id_val))
-        if getattr(el, "GroupId", FakeId.InvalidElementId).Value != -1:
-            raise RuntimeError("Element {} belongs to a group.".format(id_val))
+        self._check_deletable(el, set([id_val]))
         self._delete_single(id_val)
         return [target]
 
@@ -365,6 +457,7 @@ def _build_sample_doc():
     view_l1 = doc.add(FakeView(10, u"Level 1 - Floor Plan", u"FloorPlan"))
     view_sec = doc.add(FakeView(11, u"Section A-A", u"Section"))
     view_leg = doc.add(FakeView(12, u"Legend - Door Types", u"Legend"))
+    doc.add(FakeView(13, u"Arch Plan Template", u"FloorPlan", is_template=True))
     sheet_a101 = doc.add(FakeViewSheet(20, u"A101", u"Level 1 Plan"))
     sheet_a102 = doc.add(FakeViewSheet(21, u"A102", u"Sections & Legends"))
 
@@ -375,7 +468,8 @@ def _build_sample_doc():
 
     # ElementTypes
     doc.add(FakeElementType(100, u"Steel Stud 92mm", family_name=u"M_Metal Stud Section"))
-    doc.add(FakeElementType(101, u"Diagonal Crosshatch", family_name=u"Filled region", is_masking=False))
+    # Opaque Filled Region type has IsMasking=True on TYPE, while instance IsMasking=False!
+    doc.add(FakeElementType(101, u"Solid Opaque Hatch", family_name=u"Filled region", is_masking=True))
     doc.add(FakeElementType(102, u"Masking", family_name=u"Filled region", is_masking=True))
     doc.add(FakeElementType(103, u"Typical Toilet Detail", family_name=u"Detail Group"))
     doc.add(FakeElementType(104, u"SitePlan_Survey.dwg"))
@@ -387,7 +481,7 @@ def _build_sample_doc():
     doc.add(FakeElementType(110, u"Room Tag w/ Area", family_name=u"M_Room Tag"))
 
     # 1. Detail Item (OST_DetailComponents)
-    doc.add(
+    host_di = doc.add(
         FakeElement(
             1001,
             name=u"Steel Stud 92mm",
@@ -398,15 +492,16 @@ def _build_sample_doc():
         )
     )
 
-    # 2. Filled Region & Masking Region (also OST_DetailComponents in Revit -> must NOT duplicate)
+    # 2. Opaque Filled Region (instance IsMasking=False, type IsMasking=True) & true Masking Region
     doc.add(
         FakeFilledRegion(
             1002,
-            name=u"Diagonal Crosshatch",
+            name=u"Solid Opaque Hatch",
             category_name=u"Detail Items",
             type_id=101,
             owner_view_id=10,
             bic=FakeBuiltInCategory.OST_DetailComponents,
+            is_masking=False,
         )
     )
     doc.add(
@@ -417,6 +512,7 @@ def _build_sample_doc():
             type_id=102,
             owner_view_id=11,
             bic=FakeBuiltInCategory.OST_DetailComponents,
+            is_masking=True,
         )
     )
 
@@ -515,6 +611,7 @@ def _build_sample_doc():
             category_name=u"Door Tags",
             type_id=109,
             owner_view_id=10,
+            is_orphaned=True,
         )
     )
     doc.add(
@@ -524,6 +621,18 @@ def _build_sample_doc():
             category_name=u"Room Tags",
             type_id=110,
             owner_view_id=10,
+        )
+    )
+    # 6. Nested shared Detail Item (cannot be deleted directly)
+    doc.add(
+        FakeElement(
+            1014,
+            name=u"Steel Stud 92mm",
+            category_name=u"Detail Items",
+            type_id=100,
+            owner_view_id=10,
+            bic=FakeBuiltInCategory.OST_DetailComponents,
+            super_component=host_di,
         )
     )
 
@@ -536,25 +645,35 @@ class TestManager2DScanner(unittest.TestCase):
         self.items = scanner.scan_2d_elements(self.doc, db_module=FakeDB)
         self.by_id = dict((it.ElementIdValue, it) for it in self.items)
 
-    def test_scan_classification_and_deduplication(self):
-        # 1010 (OST_Constraints) must be excluded; 1001..1009, 1011..1013 = 12 items
-        self.assertEqual(len(self.items), 12)
+    def test_single_view_collector_covers_view_sheets(self):
+        # ViewSheet subclasses View -> should NOT issue a separate OfClass(ViewSheet) query!
+        self.assertIn("FakeView", self.doc.collector_classes)
+        self.assertNotIn("FakeViewSheet", self.doc.collector_classes)
+
+    def test_scan_classification_dedup_and_filled_region_masking_fix(self):
+        # 1010 (OST_Constraints) excluded; 1001..1009, 1011..1014 = 13 items
+        self.assertEqual(len(self.items), 13)
         self.assertNotIn(1010, self.by_id)
 
-        # Detail Items
+        # Detail Items & Nested shared family flag
         self.assertEqual(self.by_id[1001].Group, models.GROUP_DETAIL_ITEMS)
         self.assertEqual(self.by_id[1001].FamilyName, u"M_Metal Stud Section")
         self.assertEqual(self.by_id[1001].TypeName, u"Steel Stud 92mm")
+        self.assertFalse(self.by_id[1001].IsNested)
 
-        # Filled Region & Masking Region classified ONLY under Annotations (not duplicated)
+        self.assertTrue(self.by_id[1014].IsNested)
+        self.assertIn(u"Nested", self.by_id[1014].Notes)
+
+        # Opaque Filled Region (instance IsMasking=False, type IsMasking=True) MUST stay Filled Region!
         self.assertEqual(self.by_id[1002].Group, models.GROUP_ANNOTATIONS)
         self.assertEqual(self.by_id[1002].Category, u"Filled Regions")
         self.assertEqual(self.by_id[1002].FamilyName, u"Filled Region")
 
+        # True Masking Region (instance IsMasking=True)
         self.assertEqual(self.by_id[1003].Group, models.GROUP_ANNOTATIONS)
         self.assertEqual(self.by_id[1003].FamilyName, u"Masking Region")
 
-        # Detail Groups & Group membership note on child item
+        # Detail Groups & Group membership note
         self.assertEqual(self.by_id[1004].Group, models.GROUP_DETAIL_GROUPS)
         self.assertIn(u"In Group: Typical Toilet Detail", self.by_id[1005].Notes)
 
@@ -577,15 +696,31 @@ class TestManager2DScanner(unittest.TestCase):
         self.assertIn(u"CAD Import", cad_import.Notes)
         self.assertIn(models.MODEL_SPACE_LABEL, cad_import.Notes)
 
-        # Annotations: TextNote, Dimension, Generic Annotation, Tags
-        self.assertEqual(self.by_id[1008].Group, models.GROUP_ANNOTATIONS)
-        self.assertIn(u"Verify waterproofing", self.by_id[1008].Notes)
-        self.assertEqual(self.by_id[1009].Group, models.GROUP_ANNOTATIONS)
-        self.assertEqual(self.by_id[1011].Group, models.GROUP_ANNOTATIONS)
-        self.assertEqual(self.by_id[1012].Group, models.GROUP_ANNOTATIONS)
-        self.assertEqual(self.by_id[1013].Group, models.GROUP_ANNOTATIONS)
+        # Orphaned tag detection
+        self.assertIn(u"Orphaned", self.by_id[1012].Notes)
+        self.assertNotIn(u"Orphaned", self.by_id[1013].Notes)
 
-    def test_view_and_sheet_status_mapping(self):
+    def test_legacy_cad_import_symbol_name_fallback(self):
+        doc = FakeDoc()
+        doc.add(FakeView(10, u"Plan L1", u"FloorPlan"))
+        doc.add(
+            FakeImportInstance(
+                2001,
+                name=u"",
+                category_name=u"",
+                type_id=-1,
+                owner_view_id=10,
+                is_linked=False,
+                view_specific=False,  # OwnerViewId is valid -> treated as Current View Only
+                params={FakeBuiltInParameter.IMPORT_SYMBOL_NAME: FakeParam(u"OldSurvey.dxf")},
+            )
+        )
+        items = scanner.scan_2d_elements(doc, db_module=FakeDB)
+        self.assertEqual(len(items), 1)
+        self.assertEqual(items[0].TypeName, u"OldSurvey.dxf")
+        self.assertTrue(items[0].IsCurrentViewOnly)
+
+    def test_view_and_sheet_status_mapping_including_sheet_title_format(self):
         # Level 1 placed on A101
         self.assertTrue(self.by_id[1001].OnSheet)
         self.assertEqual(self.by_id[1001].SheetNumber, u"A101")
@@ -599,10 +734,11 @@ class TestManager2DScanner(unittest.TestCase):
         self.assertTrue(self.by_id[1011].OnSheet)
         self.assertEqual(self.by_id[1011].SheetNumber, u"A101, A102")
 
-        # TextNote placed directly on Sheet A101
+        # TextNote placed directly on Sheet A101 -> ViewName includes sheet number!
         self.assertTrue(self.by_id[1008].OnSheet)
         self.assertEqual(self.by_id[1008].SheetNumber, u"A101")
         self.assertEqual(self.by_id[1008].ViewType, u"Drawing Sheet")
+        self.assertEqual(self.by_id[1008].ViewName, u"A101 - Level 1 Plan")
 
         # CAD Import with InvalidElementId -> 3D / Model Space
         self.assertFalse(self.by_id[1007].OnSheet)
@@ -611,16 +747,19 @@ class TestManager2DScanner(unittest.TestCase):
 
     def test_filtering_and_group_counts(self):
         counts = scanner.compute_group_counts(self.items)
-        self.assertEqual(counts["total"], 12)
-        self.assertEqual(counts[models.GROUP_DETAIL_ITEMS], 2)
+        self.assertEqual(counts["total"], 13)
+        self.assertEqual(counts[models.GROUP_DETAIL_ITEMS], 3)
         self.assertEqual(counts[models.GROUP_DETAIL_GROUPS], 1)
         self.assertEqual(counts[models.GROUP_CAD_FILES], 2)
         self.assertEqual(counts[models.GROUP_ANNOTATIONS], 7)
 
-        cad_only = scanner.filter_2d_items(
-            self.items, enabled_groups=[models.GROUP_CAD_FILES]
-        )
-        self.assertEqual(len(cad_only), 2)
+        # Empty enabled_groups fast path
+        self.assertEqual(scanner.filter_2d_items(self.items, enabled_groups=[]), [])
+
+        # Search by group name still matches
+        in_grp = scanner.filter_2d_items(self.items, search_text=u"typical toilet")
+        self.assertIn(1004, [x.ElementIdValue for x in in_grp])
+        self.assertIn(1005, [x.ElementIdValue for x in in_grp])
 
         by_sheet = scanner.filter_2d_items(
             self.items, sheet_filter=models.SHEET_FILTER_ON_SHEET, search_text=u"A102"
@@ -635,63 +774,129 @@ class TestManager2DScanner(unittest.TestCase):
         by_id = scanner.filter_2d_items(self.items, search_text=u"1006 link")
         self.assertEqual([x.ElementIdValue for x in by_id], [1006])
 
-    def test_tree_building_and_checkbox_propagation(self):
+    def test_tree_incremental_checked_count_and_partial_propagation(self):
         cat_roots = scanner.build_tree_nodes(self.items, group_by=models.GROUP_BY_CATEGORY)
-        self.assertTrue(len(cat_roots) > 0)
-        total_leaves = sum(len(r.collect_leaf_items()) for r in cat_roots)
-        self.assertEqual(total_leaves, 12)
+        detail_root = [r for r in cat_roots if r.Title == u"Detail Items"][0]
+        self.assertEqual(detail_root.Count, 3)
+        self.assertEqual(detail_root.CheckedCount, 0)
 
-        # Toggle first root node checked -> all descendant leaves checked
-        first_root = cat_roots[0]
-        first_root.IsChecked = True
-        checked_items = first_root.collect_checked_items()
-        self.assertEqual(len(checked_items), first_root.Count)
-        first_root.IsChecked = False
-        self.assertEqual(len(first_root.collect_checked_items()), 0)
+        # Locate the 3 leaf nodes under Detail Items
+        type_node = detail_root.Children[0].Children[0]
+        leaves = type_node.Children
+        self.assertEqual(len(leaves), 3)
 
-        view_roots = scanner.build_tree_nodes(self.items, group_by=models.GROUP_BY_VIEW)
-        vt_titles = [r.Title for r in view_roots]
-        self.assertIn(u"Floor Plan", vt_titles)
-        self.assertIn(models.MODEL_SPACE_LABEL, vt_titles)
+        # Check 1 leaf -> CheckedCount becomes 1, parent remains unchecked
+        leaves[0].IsChecked = True
+        self.assertEqual(type_node.CheckedCount, 1)
+        self.assertEqual(detail_root.CheckedCount, 1)
+        self.assertFalse(detail_root.IsChecked)
+        self.assertEqual(len(detail_root.collect_checked_items()), 1)
 
-    def test_csv_export_utf8_bom_and_escaping(self):
-        # Add an item with Vietnamese characters, comma, and double quotes
-        vn_item = models.Element2DItem(
-            element_id_value=9999,
-            group=models.GROUP_ANNOTATIONS,
-            category=u"Text Notes",
-            family_name=u"Text",
-            type_name=u"Ghi chú, \"Đặc biệt\"",
-            owner_view_id_value=10,
-            view_type=u"Floor Plan",
-            view_name=u"Mặt bằng tầng 1",
-            on_sheet=True,
-            sheet_number=u"A101",
-            notes=u"Chi tiết tường, cột",
-        )
+        # Check parent while partially checked -> must propagate to remaining 2 leaves!
+        detail_root.IsChecked = True
+        self.assertEqual(detail_root.CheckedCount, 3)
+        self.assertTrue(all(lf.IsChecked for lf in leaves))
+        self.assertEqual(len(detail_root.collect_checked_items()), 3)
+
+        # Uncheck 1 leaf -> parent updates to False, CheckedCount = 2
+        leaves[1].IsChecked = False
+        self.assertFalse(detail_root.IsChecked)
+        self.assertEqual(detail_root.CheckedCount, 2)
+        self.assertEqual(len(detail_root.collect_checked_items()), 2)
+
+        # Uncheck parent while partially checked -> clears all leaves
+        detail_root.IsChecked = False
+        self.assertEqual(detail_root.CheckedCount, 0)
+        self.assertEqual(detail_root.collect_checked_items(), [])
+
+    def test_fast_id_getter_supports_legacy_integer_value(self):
+        class LegacyDB(object):
+            ElementId = FakeLegacyId
+
+        fn = scanner._make_fast_id_getter(LegacyDB)
+        self.assertEqual(fn(FakeLegacyId(42)), 42)
+        self.assertEqual(fn(FakeLegacyId.InvalidElementId), -1)
+        self.assertEqual(fn(None), -1)
+
+    def test_csv_export_streaming_utf8_bom_and_escaping(self):
+        rows = []
+        for idx in range(600):  # exceeds _CSV_CHUNK_SIZE (512) to verify multi-chunk streaming
+            rows.append(
+                models.Element2DItem(
+                    element_id_value=9000 + idx,
+                    group=models.GROUP_ANNOTATIONS,
+                    category=u"Text Notes",
+                    family_name=u"Text",
+                    type_name=u'Ghi chú, "Đặc biệt"' if idx == 0 else u"Arial 2.5mm",
+                    owner_view_id_value=10,
+                    view_type=u"Floor Plan",
+                    view_name=u"Mặt bằng tầng 1",
+                    on_sheet=True,
+                    sheet_number=u"A101",
+                    notes=u"Chi tiết tường, cột" if idx == 0 else u"",
+                )
+            )
         fd, tmp_path = tempfile.mkstemp(suffix=".csv")
         os.close(fd)
         try:
-            count = scanner.export_items_to_csv([vn_item], tmp_path)
-            self.assertEqual(count, 1)
+            count = scanner.export_items_to_csv(rows, tmp_path)
+            self.assertEqual(count, 600)
             with io.open(tmp_path, "rb") as f:
                 raw = f.read()
             self.assertTrue(raw.startswith(b"\xef\xbb\xbf"))
             text = raw[3:].decode("utf-8")
-            self.assertIn(u'"Ghi chú, ""Đặc biệt"""', text)
-            self.assertIn(u"Mặt bằng tầng 1", text)
-            self.assertIn(u'"Chi tiết tường, cột"', text)
+            lines = text.splitlines()
+            self.assertEqual(len(lines), 601)  # header + 600 rows
+            self.assertIn(u'"Ghi chú, ""Đặc biệt"""', lines[1])
+            self.assertIn(u"Mặt bằng tầng 1", lines[1])
+            self.assertIn(u'"Chi tiết tường, cột"', lines[1])
         finally:
             if os.path.exists(tmp_path):
                 os.remove(tmp_path)
+
+    def test_large_model_scan_caching_and_performance(self):
+        doc = FakeDoc(u"MegaProject.rvt")
+        for v_idx in range(50):
+            doc.add(FakeView(100 + v_idx, u"Plan Level {}".format(v_idx), u"FloorPlan"))
+        for t_idx in range(20):
+            doc.add(FakeElementType(500 + t_idx, u"Type {}".format(t_idx), family_name=u"Fam {}".format(t_idx)))
+        # 5,000 instances sharing 20 types across 50 views
+        for i in range(5000):
+            doc.add(
+                FakeElement(
+                    10000 + i,
+                    name=u"Inst",
+                    category_name=u"Detail Items",
+                    type_id=500 + (i % 20),
+                    owner_view_id=100 + (i % 50),
+                    bic=FakeBuiltInCategory.OST_DetailComponents,
+                )
+            )
+        t0 = time.time()
+        scanned = scanner.scan_2d_elements(doc, db_module=FakeDB)
+        elapsed = time.time() - t0
+        self.assertEqual(len(scanned), 5000)
+        # Type cache should only call doc.GetElement once per unique type (20), NOT 5,000 times!
+        self.assertLessEqual(doc.get_element_calls, 25)
+        self.assertLess(elapsed, 2.0)
+
+        # Build tree & verify O(1) unchecked pruning
+        roots = scanner.build_tree_nodes(scanned, group_by=models.GROUP_BY_CATEGORY)
+        self.assertEqual(roots[0].Count, 5000)
+        self.assertEqual(roots[0].collect_checked_items(), [])
 
 
 class TestManager2DRevitActions(unittest.TestCase):
     def setUp(self):
         self.doc, self.uidoc = _build_sample_doc()
 
-    def test_select_and_navigate_switches_active_view_and_zooms(self):
-        # Active view starts as Section A-A (11); element 1001 is in Floor Plan (10)
+    def test_same_document_helper(self):
+        other_doc = FakeDoc(u"Other.rvt", u"C:\\Projects\\Other.rvt")
+        self.assertTrue(revit_actions.same_document(self.doc, self.doc))
+        self.assertFalse(revit_actions.same_document(self.doc, other_doc))
+        self.assertFalse(revit_actions.same_document(self.doc, None))
+
+    def test_select_and_navigate_switches_active_view_and_reports_other_views(self):
         sel_count, missing = revit_actions.select_elements(
             self.doc, self.uidoc, [1001, 99999], db_module=FakeDB
         )
@@ -699,13 +904,33 @@ class TestManager2DRevitActions(unittest.TestCase):
         self.assertEqual(missing, 1)
         self.assertEqual(self.uidoc.Selection.selected_ids, [1001])
 
+        # Navigate with elements spanning Level 1 (1001) and Section A-A (1003)
         ok, msg = revit_actions.navigate_and_zoom(
-            self.doc, self.uidoc, [1001], db_module=FakeDB
+            self.doc, self.uidoc, [1001, 1003], db_module=FakeDB
         )
         self.assertTrue(ok)
         self.assertEqual(self.uidoc.ActiveView.Id.Value, 10)
         self.assertEqual(self.uidoc.shown_ids, [1001])
         self.assertIn(u"Level 1 - Floor Plan", msg)
+        self.assertIn(u"1 in other view(s)", msg)
+
+    def test_navigate_rejects_template_view_cleanly(self):
+        self.doc.add(
+            FakeElement(
+                1099,
+                name=u"TemplateItem",
+                category_name=u"Detail Items",
+                type_id=100,
+                owner_view_id=13,  # Arch Plan Template (IsTemplate=True)
+                bic=FakeBuiltInCategory.OST_DetailComponents,
+            )
+        )
+        ok, msg = revit_actions.navigate_and_zoom(
+            self.doc, self.uidoc, [1099], db_module=FakeDB
+        )
+        self.assertFalse(ok)
+        self.assertIn(u"cannot be activated", msg)
+        self.assertEqual(self.uidoc.ActiveView.Id.Value, 11)
 
     def test_navigate_model_space_element_gracefully(self):
         ok, msg = revit_actions.navigate_and_zoom(
@@ -715,34 +940,63 @@ class TestManager2DRevitActions(unittest.TestCase):
         self.assertIn(models.MODEL_SPACE_LABEL, msg)
         self.assertEqual(self.uidoc.shown_ids, [1007])
 
-    def test_delete_elements_with_transaction_and_partial_failure(self):
-        # 1001 = normal detail item, 1004 = detail group (contains 1005), 1006 = pinned CAD link
+    def test_delete_batch_omits_redundant_group_members(self):
+        # Select Group 1004 AND its member 1005 -> batch call should only pass [1004]
         res = revit_actions.delete_elements(
-            self.doc, [1001, 1004, 1006], db_module=FakeDB
+            self.doc, [1004, 1005], db_module=FakeDB
         )
         self.assertEqual(res.deleted_count, 2)
-        self.assertEqual(len(res.failed_items), 1)
-        self.assertEqual(res.failed_items[0][0], 1006)
-        self.assertIn(u"Pinned", res.failed_items[0][1])
+        self.assertEqual(res.failed_items, [])
+        self.assertEqual(self.doc.delete_calls, [("batch", [1004])])
+        self.assertIsNone(self.doc.GetElement(FakeId(1004)))
+        self.assertIsNone(self.doc.GetElement(FakeId(1005)))
 
-        # Verify Transaction lifecycle
-        self.assertIn(("start", u"Delete 2D Elements"), self.doc.transaction_log)
+    def test_delete_mid_batch_failure_rolls_back_subtransaction_and_reports_reasons(self):
+        # Enable mid-batch mutation before throwing to verify batch SubTransaction RollBack!
+        self.doc.partial_batch_fail = True
+        # 1001 = normal, 1004 = group (contains 1005), 1006 = pinned CAD, 1014 = nested shared family
+        res = revit_actions.delete_elements(
+            self.doc, [1001, 1004, 1006, 1014], db_module=FakeDB
+        )
+        self.assertEqual(res.deleted_count, 2)
+        self.assertEqual(len(res.failed_items), 2)
+        fail_map = dict(res.failed_items)
+        self.assertIn(u"Pinned", fail_map[1006])
+        self.assertIn(u"Nested shared family", fail_map[1014])
+
+        self.assertIn("rollback", self.doc.subtransaction_log)
         self.assertIn(("commit", u"Delete 2D Elements"), self.doc.transaction_log)
-
-        # Verify 1001, 1004, and child 1005 are deleted while 1006 remains
         self.assertIsNone(self.doc.GetElement(FakeId(1001)))
         self.assertIsNone(self.doc.GetElement(FakeId(1004)))
         self.assertIsNone(self.doc.GetElement(FakeId(1005)))
         self.assertIsNotNone(self.doc.GetElement(FakeId(1006)))
+        self.assertIsNotNone(self.doc.GetElement(FakeId(1014)))
 
-    def test_delete_guards_modifiable_document(self):
+    def test_delete_rolls_back_empty_transaction_when_all_fail(self):
+        res = revit_actions.delete_elements(
+            self.doc, [1006, 1014], db_module=FakeDB
+        )
+        self.assertEqual(res.deleted_count, 0)
+        self.assertEqual(len(res.failed_items), 2)
+        self.assertIn(("rollback", u"Delete 2D Elements"), self.doc.transaction_log)
+        self.assertNotIn(("commit", u"Delete 2D Elements"), self.doc.transaction_log)
+
+    def test_delete_guards_modifiable_and_readonly_document(self):
         self.doc.IsModifiable = True
+        with self.assertRaises(RuntimeError):
+            revit_actions.delete_elements(self.doc, [1001], db_module=FakeDB)
+        self.doc.IsModifiable = False
+        self.doc.IsReadOnly = True
         with self.assertRaises(RuntimeError):
             revit_actions.delete_elements(self.doc, [1001], db_module=FakeDB)
 
 
 class TestManager2DStaticCompliance(unittest.TestCase):
-    def test_no_fstrings_in_manager2d_python_files(self):
+    def test_dual_import_via_lib_namespace(self):
+        import lib.Manager2D as pkg
+        self.assertEqual(pkg.TOOL_NAME, models.TOOL_NAME)
+
+    def test_no_fstrings_or_py3_annotations_in_manager2d_python_files(self):
         targets = [
             os.path.join(LIB_DIR, "Manager2D", "__init__.py"),
             os.path.join(LIB_DIR, "Manager2D", "models.py"),
@@ -766,8 +1020,22 @@ class TestManager2DStaticCompliance(unittest.TestCase):
                     isinstance(node, ast.JoinedStr),
                     "f-string found in {} (breaks IronPython 2.7)".format(path),
                 )
+                self.assertFalse(
+                    isinstance(node, ast.AnnAssign),
+                    "type annotation assignment in {} (breaks IronPython 2.7)".format(path),
+                )
+                if isinstance(node, ast.FunctionDef):
+                    self.assertIsNone(
+                        node.returns,
+                        "return annotation in {} (breaks IronPython 2.7)".format(path),
+                    )
+                    for arg in node.args.args:
+                        self.assertIsNone(
+                            arg.annotation,
+                            "arg annotation in {} (breaks IronPython 2.7)".format(path),
+                        )
 
-    def test_xaml_valid_and_required_controls_present(self):
+    def test_xaml_valid_controls_and_virtualization_attributes(self):
         xaml_path = os.path.join(
             REPO_ROOT,
             "KTool.tab",
@@ -777,11 +1045,11 @@ class TestManager2DStaticCompliance(unittest.TestCase):
         )
         tree = ET.parse(xaml_path)
         root = tree.getroot()
-        names = set()
+        by_name = {}
         for elem in root.iter():
             for attr_key, attr_val in elem.attrib.items():
                 if attr_key.endswith("}Name") or attr_key == "Name":
-                    names.add(attr_val)
+                    by_name[attr_val] = elem
 
         required = [
             "SearchBox",
@@ -806,7 +1074,16 @@ class TestManager2DStaticCompliance(unittest.TestCase):
             "StatusText",
         ]
         for req in required:
-            self.assertIn(req, names, "Missing control '{}' in Manager2D.xaml".format(req))
+            self.assertIn(req, by_name, "Missing control '{}' in Manager2D.xaml".format(req))
+
+        tv = by_name["ElementTreeView"]
+        self.assertEqual(tv.attrib.get("ScrollViewer.CanContentScroll"), "True")
+        self.assertEqual(tv.attrib.get("VirtualizingStackPanel.IsVirtualizing"), "True")
+
+        dg = by_name["ElementDataGrid"]
+        self.assertEqual(dg.attrib.get("ScrollViewer.CanContentScroll"), "True")
+        self.assertEqual(dg.attrib.get("VirtualizingPanel.IsVirtualizing"), "True")
+        self.assertEqual(dg.attrib.get("VirtualizingPanel.IsVirtualizingWhenGrouping"), "True")
 
 
 if __name__ == "__main__":

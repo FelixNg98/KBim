@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 __title__ = "2D Element\nManager"
 __persistentengine__ = True
-__doc__ = """Version = 1.0.0
+__doc__ = """Version = 1.1.0
 Date    = 05.12.2026
 Target Revit Versions = 2021-2026+
 pyRevit Version       = 4.8+ / 5.x
@@ -18,6 +18,7 @@ Author: KTool"""
 
 import os
 import sys
+import time
 import traceback
 
 from Autodesk.Revit.UI import ExternalEvent
@@ -41,6 +42,7 @@ _ensure_lib_path()
 
 try:
     from Manager2D.models import TOOL_NAME
+    from Manager2D.revit_actions import same_document
     from Manager2D.scanner import scan_2d_elements
     from Manager2D.ui import (
         Manager2DExternalHandler,
@@ -48,6 +50,7 @@ try:
     )
 except ImportError:
     from lib.Manager2D.models import TOOL_NAME
+    from lib.Manager2D.revit_actions import same_document
     from lib.Manager2D.scanner import scan_2d_elements
     from lib.Manager2D.ui import (
         Manager2DExternalHandler,
@@ -68,20 +71,6 @@ except NameError:
     }
 
 
-def _same_document(doc_a, doc_b):
-    if doc_a is None or doc_b is None:
-        return False
-    try:
-        if doc_a.Equals(doc_b):
-            return True
-    except Exception:
-        pass
-    try:
-        return doc_a.GetHashCode() == doc_b.GetHashCode() and doc_a.Title == doc_b.Title
-    except Exception:
-        return False
-
-
 def main():
     uidoc = revit.uidoc
     doc = revit.doc
@@ -97,19 +86,23 @@ def main():
     if existing_ui is not None:
         try:
             if existing_ui.is_open():
-                if _same_document(existing_ui.doc, doc):
+                if same_document(existing_ui.doc, doc):
                     existing_ui.uidoc = uidoc
                     existing_ui.activate()
-                    existing_ui._on_refresh_clicked(None, None)
+                    existing_ui.request_refresh()
                     return
                 existing_ui.Close()
         except Exception:
             pass
-        _MANAGER2D_STATE["ui"] = None
-        _MANAGER2D_STATE["handler"] = None
-        _MANAGER2D_STATE["ext_event"] = None
+        if _MANAGER2D_STATE.get("ui") is existing_ui:
+            _MANAGER2D_STATE["ui"] = None
+            _MANAGER2D_STATE["handler"] = None
+            _MANAGER2D_STATE["ext_event"] = None
 
+    t0 = time.time()
     initial_items = scan_2d_elements(doc)
+    scan_seconds = time.time() - t0
+
     handler = Manager2DExternalHandler(_MANAGER2D_STATE)
     ext_event = ExternalEvent.Create(handler)
 
@@ -121,6 +114,7 @@ def main():
         ext_event,
         handler,
         _MANAGER2D_STATE,
+        initial_scan_seconds=scan_seconds,
     )
 
     _MANAGER2D_STATE["handler"] = handler

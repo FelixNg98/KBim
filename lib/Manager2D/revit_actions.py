@@ -1,5 +1,5 @@
 # -*- coding: utf-8 -*-
-"""Revit API selection, view navigation/zoom, and transaction-safe deletion for 2D Element Manager."""
+"""Revit API selection, view navigation/zoom, and transaction-safe deletion."""
 
 try:
     from System.Collections.Generic import List as DotNetList
@@ -31,6 +31,21 @@ except ImportError:
     from lib.Manager2D.models import DeleteResult, MODEL_SPACE_LABEL
 
 
+_NON_ACTIVATABLE_VIEW_TYPES = set(
+    (
+        u"Internal",
+        u"ProjectBrowser",
+        u"SystemBrowser",
+        u"Undefined",
+        u"CostReport",
+        u"LoadsReport",
+        u"PresureLossReport",
+        u"PanelSchedule",
+        u"SystemsAnalysisReport",
+    )
+)
+
+
 def is_valid_object(obj):
     """Return True if a Revit API object is non-None and not disposed/deleted."""
     if obj is None:
@@ -39,6 +54,46 @@ def is_valid_object(obj):
         try:
             return bool(obj.IsValidObject)
         except Exception:
+            return False
+    return True
+
+
+def same_document(doc_a, doc_b):
+    """Return True if two Revit Document references point to the same open document."""
+    if doc_a is None or doc_b is None:
+        return False
+    if doc_a is doc_b:
+        return True
+    try:
+        if hasattr(doc_a, "Equals") and doc_a.Equals(doc_b):
+            return True
+    except Exception:
+        pass
+    try:
+        if hasattr(doc_a, "GetHashCode") and hasattr(doc_b, "GetHashCode"):
+            if doc_a.GetHashCode() != doc_b.GetHashCode():
+                return False
+            return (
+                getattr(doc_a, "Title", None) == getattr(doc_b, "Title", None)
+                and getattr(doc_a, "PathName", None) == getattr(doc_b, "PathName", None)
+            )
+    except Exception:
+        pass
+    return False
+
+
+def _is_activatable_view(view):
+    """Return True if view is a valid, non-template Revit view that can be activated."""
+    if not is_valid_object(view):
+        return False
+    if getattr(view, "IsTemplate", False):
+        return False
+    vt = getattr(view, "ViewType", None)
+    if vt is not None:
+        vt_name = to_text(vt)
+        if "." in vt_name:
+            vt_name = vt_name.split(".")[-1]
+        if vt_name in _NON_ACTIVATABLE_VIEW_TYPES:
             return False
     return True
 
@@ -59,7 +114,7 @@ def make_element_id_list(element_ids, db_module=None):
 
 
 def _dedupe_id_values(id_values):
-    """Preserve order while removing duplicate integer IDs."""
+    """Preserve order while removing duplicate or invalid integer IDs."""
     seen = set()
     unique = []
     for val in id_values or []:
@@ -113,44 +168,69 @@ def navigate_and_zoom(doc, uidoc, id_values, db_module=None):
 
     primary_id_val, primary_eid, primary_elem = found[0]
     owner_view_id = getattr(primary_elem, "OwnerViewId", None)
-    owner_view = None
+    has_owner_view_id = (
+        owner_view_id is not None and not is_invalid_element_id(owner_view_id, db)
+    )
+    owner_val = get_id_value(owner_view_id) if has_owner_view_id else -1
+
+    activatable_view = None
     view_switched = False
     view_label = MODEL_SPACE_LABEL
 
-    if owner_view_id is not None and not is_invalid_element_id(owner_view_id, db):
+    if has_owner_view_id:
+        raw_owner_view = None
         try:
-            owner_view = doc.GetElement(owner_view_id)
+            raw_owner_view = doc.GetElement(owner_view_id)
         except Exception:
-            owner_view = None
+            raw_owner_view = None
 
-        if is_valid_object(owner_view) and not getattr(owner_view, "IsTemplate", False):
-            view_label = get_element_name(owner_view, db) or u"View ID {}".format(
-                get_id_value(owner_view_id)
+        if not _is_activatable_view(raw_owner_view):
+            bad_name = (
+                get_element_name(raw_owner_view, db)
+                if raw_owner_view is not None
+                else u"View ID {}".format(owner_val)
             )
             try:
-                current_active = getattr(uidoc, "ActiveView", None)
-                current_active_id = getattr(current_active, "Id", None)
-                if get_id_value(current_active_id) != get_id_value(owner_view.Id):
-                    uidoc.ActiveView = owner_view
-                    view_switched = True
-            except Exception as ex:
-                return False, u"Could not activate view '{}': {}".format(
-                    view_label, to_text(ex)
-                )
+                uidoc.Selection.SetElementIds(make_element_id_list([primary_eid], db_module=db))
+            except Exception:
+                pass
+            return (
+                False,
+                u"Selected ID {}, but owner view '{}' cannot be activated (template or internal view).".format(
+                    primary_id_val, bad_name
+                ),
+            )
 
-    owner_val = get_id_value(owner_view_id) if owner_view_id is not None else -1
-    if owner_val != -1:
+        activatable_view = raw_owner_view
+        view_label = get_element_name(activatable_view, db) or u"View ID {}".format(owner_val)
+        try:
+            current_active = getattr(uidoc, "ActiveView", None)
+            current_active_id = getattr(current_active, "Id", None)
+            if get_id_value(current_active_id) != get_id_value(activatable_view.Id):
+                uidoc.ActiveView = activatable_view
+                view_switched = True
+        except Exception as ex:
+            return False, u"Could not activate view '{}': {}".format(
+                view_label, to_text(ex)
+            )
+
+    if has_owner_view_id:
         same_view_eids = [
             entry[1]
             for entry in found
             if get_id_value(getattr(entry[2], "OwnerViewId", None)) == owner_val
         ]
     else:
-        same_view_eids = [primary_eid]
+        same_view_eids = [
+            entry[1]
+            for entry in found
+            if is_invalid_element_id(getattr(entry[2], "OwnerViewId", None), db)
+        ]
 
     if not same_view_eids:
         same_view_eids = [primary_eid]
 
+    other_view_count = len(found) - len(same_view_eids)
     id_list = make_element_id_list(same_view_eids, db_module=db)
     try:
         uidoc.Selection.SetElementIds(id_list)
@@ -166,39 +246,67 @@ def navigate_and_zoom(doc, uidoc, id_values, db_module=None):
     except Exception as ex:
         zoom_warning = to_text(ex)
 
-    if owner_view is None:
+    extra_notes = []
+    if other_view_count > 0:
+        extra_notes.append(u"{} in other view(s)".format(other_view_count))
+    if missing_count > 0:
+        extra_notes.append(u"{} missing".format(missing_count))
+    suffix = u" ({})".format(u", ".join(extra_notes)) if extra_notes else u""
+
+    if activatable_view is None:
         if zoom_warning:
-            return True, u"Selected ID {} ({}). Could not zoom automatically: {}".format(
-                primary_id_val, MODEL_SPACE_LABEL, zoom_warning
+            return True, u"Selected {} element(s) in {}{}. Could not zoom automatically: {}".format(
+                len(same_view_eids), MODEL_SPACE_LABEL, suffix, zoom_warning
             )
-        return True, u"Selected and zoomed to ID {} ({}).".format(
-            primary_id_val, MODEL_SPACE_LABEL
+        return True, u"Selected and zoomed to {} element(s) in {}{}.".format(
+            len(same_view_eids), MODEL_SPACE_LABEL, suffix
         )
 
-    prefix = u"Switched to view '{}'".format(view_label) if view_switched else u"In view '{}'".format(view_label)
+    prefix = (
+        u"Switched to view '{}'".format(view_label)
+        if view_switched
+        else u"In view '{}'".format(view_label)
+    )
     if zoom_warning:
-        return True, u"{} and selected {} element(s). Zoom note: {}".format(
-            prefix, len(same_view_eids), zoom_warning
+        return True, u"{} and selected {} element(s){}. Zoom note: {}".format(
+            prefix, len(same_view_eids), suffix, zoom_warning
         )
-    if missing_count > 0:
-        return True, u"{} and zoomed to {} element(s) ({} missing).".format(
-            prefix, len(same_view_eids), missing_count
-        )
-    return True, u"{} and zoomed to {} element(s).".format(prefix, len(same_view_eids))
+    return True, u"{} and zoomed to {} element(s){}.".format(
+        prefix, len(same_view_eids), suffix
+    )
 
 
 def _describe_delete_failure(elem, err_msg, db):
     """Build clear human-readable reason why an element failed to delete."""
     if getattr(elem, "Pinned", False):
         return u"Pinned element (unpin before deleting)"
+    if getattr(elem, "SuperComponent", None) is not None:
+        return u"Nested shared family (delete or edit the parent family instance)"
     group_id = getattr(elem, "GroupId", None)
     if group_id is not None and not is_invalid_element_id(group_id, db):
         return u"Member of a Group (delete or ungroup the parent Group)"
     return to_text(err_msg) or u"Cannot delete element"
 
 
+def _is_still_present(doc, eid):
+    """Return True if eid still resolves to a valid live element in doc."""
+    try:
+        current = doc.GetElement(eid)
+    except Exception:
+        return False
+    return current is not None and is_valid_object(current)
+
+
 def delete_elements(doc, id_values, db_module=None):
-    """Delete elements inside a guarded Revit Transaction with SubTransaction fallback."""
+    """Delete elements inside a guarded Revit Transaction with SubTransaction safety.
+
+    - Orders Group instances before non-groups and omits members whose parent Group
+      is also selected during the initial batch call.
+    - Wraps the batch ``doc.Delete`` inside a ``SubTransaction`` so any mid-batch
+      exception rolls back cleanly before per-element fallback deletion.
+    - Rolls back the outer ``Transaction`` when zero elements are deleted to avoid
+      polluting Revit's Undo stack with empty entries.
+    """
     db = get_db(db_module)
     if not is_valid_object(doc) or db is None:
         raise RuntimeError(u"Revit document is no longer valid.")
@@ -223,20 +331,33 @@ def delete_elements(doc, id_values, db_module=None):
             summary_text=u"Selected element(s) were already deleted or missing.",
         )
 
-    # Delete Groups before non-Group elements so group members do not trigger avoidable conflicts.
     group_cls = getattr(db, "Group", None)
+    selected_group_ids = set()
+    for id_val, _, elem in found:
+        if group_cls is not None and isinstance(elem, group_cls):
+            selected_group_ids.add(id_val)
 
     def _sort_key(entry):
-        _, _, elem = entry
-        is_group = 0 if (group_cls is not None and isinstance(elem, group_cls)) else 1
+        is_group = 0 if entry[0] in selected_group_ids else 1
         return (is_group, entry[0])
 
     ordered_entries = sorted(found, key=_sort_key)
-    ordered_eids = [entry[1] for entry in ordered_entries]
+
+    # Exclude group members from the batch call when their parent Group is also selected.
+    batch_eids = []
+    for id_val, eid, elem in ordered_entries:
+        gid = getattr(elem, "GroupId", None)
+        gid_val = get_id_value(gid) if gid is not None else -1
+        if gid_val != -1 and gid_val in selected_group_ids:
+            continue
+        batch_eids.append(eid)
+    if not batch_eids:
+        batch_eids = [entry[1] for entry in ordered_entries]
 
     tx = db.Transaction(doc, u"Delete 2D Elements")
     tx_started_status = getattr(getattr(db, "TransactionStatus", None), "Started", None)
     tx_committed_status = getattr(getattr(db, "TransactionStatus", None), "Committed", None)
+    sub_cls = getattr(db, "SubTransaction", None)
 
     deleted_count = 0
     failed_items = []
@@ -247,18 +368,43 @@ def delete_elements(doc, id_values, db_module=None):
             raise RuntimeError(u"Could not start Revit Transaction.")
 
         batch_succeeded = False
-        try:
-            doc.Delete(make_element_id_list(ordered_eids, db_module=db))
-            deleted_count = len(ordered_entries)
-            batch_succeeded = True
-        except Exception:
-            batch_succeeded = False
+        if sub_cls is not None:
+            batch_sub = sub_cls(doc)
+            try:
+                batch_sub.Start()
+                doc.Delete(make_element_id_list(batch_eids, db_module=db))
+                batch_sub.Commit()
+                batch_succeeded = True
+            except Exception:
+                try:
+                    if batch_sub.HasStarted():
+                        batch_sub.RollBack()
+                except Exception:
+                    pass
+                batch_succeeded = False
+        else:
+            try:
+                doc.Delete(make_element_id_list(batch_eids, db_module=db))
+                batch_succeeded = True
+            except Exception:
+                batch_succeeded = False
 
-        if not batch_succeeded:
-            sub_cls = getattr(db, "SubTransaction", None)
+        if batch_succeeded:
             for id_val, eid, elem in ordered_entries:
-                # Element may have already been removed as a dependent/member of a deleted Group.
-                current_elem = None
+                if _is_still_present(doc, eid):
+                    current = doc.GetElement(eid)
+                    failed_items.append(
+                        (
+                            id_val,
+                            _describe_delete_failure(
+                                current or elem, u"Element remained in model after delete", db
+                            ),
+                        )
+                    )
+                else:
+                    deleted_count += 1
+        else:
+            for id_val, eid, _ in ordered_entries:
                 try:
                     current_elem = doc.GetElement(eid)
                 except Exception:
@@ -273,7 +419,17 @@ def delete_elements(doc, id_values, db_module=None):
                         sub.Start()
                         doc.Delete(eid)
                         sub.Commit()
-                        deleted_count += 1
+                        if _is_still_present(doc, eid):
+                            failed_items.append(
+                                (
+                                    id_val,
+                                    _describe_delete_failure(
+                                        current_elem, u"Element remained in model", db
+                                    ),
+                                )
+                            )
+                        else:
+                            deleted_count += 1
                     except Exception as ex:
                         try:
                             if sub.HasStarted():
@@ -292,9 +448,12 @@ def delete_elements(doc, id_values, db_module=None):
                             (id_val, _describe_delete_failure(current_elem, ex, db))
                         )
 
-        commit_res = tx.Commit()
-        if tx_committed_status is not None and commit_res != tx_committed_status:
-            raise RuntimeError(u"Could not commit Delete 2D Elements transaction.")
+        if deleted_count > 0:
+            commit_res = tx.Commit()
+            if tx_committed_status is not None and commit_res != tx_committed_status:
+                raise RuntimeError(u"Could not commit Delete 2D Elements transaction.")
+        else:
+            tx.RollBack()
     except Exception:
         try:
             if hasattr(tx, "HasStarted") and tx.HasStarted():

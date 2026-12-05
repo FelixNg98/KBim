@@ -41,6 +41,10 @@ For each element, it extracts `ElementId`, `Category`, `Family Name`, `Type Name
 - **Revit Versions:** Compatible with **Revit 2021 – 2026+** (`ElementId.Value` / `ElementId.IntegerValue` abstracted via `Service.revit_compat`).
 - **Engines:** Compatible with **IronPython 2.7** and **CPython 3** on pyRevit (`__persistentengine__ = True` modeless window via `IExternalEventHandler`).
 - **API & Category Notes:**
-  - `FilledRegion` is collected before `OST_DetailComponents` and deduplicated because Revit assigns `FilledRegion` elements to `OST_DetailComponents`.
+  - `ViewSheet` is collected inside the single `OfClass(DB.View)` query (avoiding a duplicate sheet scan). Type and View/Sheet metadata are cached per unique `ElementId` for fast large-model scanning.
+  - `FilledRegion` is collected before `OST_DetailComponents` and deduplicated because Revit assigns `FilledRegion` elements to `OST_DetailComponents`. Instance property `FilledRegion.IsMasking` is checked first so opaque Filled Regions (`FilledRegionType.IsMasking == True`) are not mislabeled as Masking Regions.
   - Dimensions use `ElementMulticategoryFilter` (`OST_Dimensions`, `OST_SpotElevations`, `OST_SpotCoordinates`, `OST_SpotSlopes`) to avoid pulling internal sketch constraints (`OST_Constraints`).
-  - Pinned elements or elements inside a `Group` cannot be deleted directly until unpinned or ungrouped; batch delete automatically falls back to per-element `SubTransaction` handling and reports exact reasons.
+  - Orphaned tags (`IsOrphaned`) and nested shared family instances (`SuperComponent`) are flagged in the `Notes` column.
+  - Multi-document safety: switching active Revit tabs blocks accidental `Select`/`Navigate`/`Delete` against a stale document; pressing **Refresh (`F5`)** adopts the newly active document.
+  - Pinned elements, nested shared families, or elements inside a `Group` cannot be deleted directly; batch delete runs inside a `SubTransaction`, omits redundant group members when their parent group is selected, falls back per-element on failure, and rolls back empty transactions if nothing was deleted.
+  - Shortcuts: `F5` (Refresh), `Ctrl+F` (Search), `Esc` (Clear search), `Enter` (Navigate/Zoom), `Delete` (Delete selected).

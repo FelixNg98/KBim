@@ -1,27 +1,50 @@
 # -*- coding: utf-8 -*-
 """2D Element Manager package for KTool."""
 
-from Manager2D.models import (
-    ALL_GROUPS,
-    DeleteResult,
-    Element2DItem,
-    GROUP_ANNOTATIONS,
-    GROUP_BY_CATEGORY,
-    GROUP_BY_VIEW,
-    GROUP_CAD_FILES,
-    GROUP_DETAIL_GROUPS,
-    GROUP_DETAIL_ITEMS,
-    MODEL_SPACE_LABEL,
-    Manager2DRequest,
-    SHEET_FILTER_ALL,
-    SHEET_FILTER_MODEL_SPACE,
-    SHEET_FILTER_NOT_ON_SHEET,
-    SHEET_FILTER_ON_SHEET,
-    TOOL_NAME,
-    TreeNodeItem,
-    VIEW_MODE_GRID,
-    VIEW_MODE_TREE,
-)
+try:
+    from Manager2D.models import (
+        ALL_GROUPS,
+        DeleteResult,
+        Element2DItem,
+        GROUP_ANNOTATIONS,
+        GROUP_BY_CATEGORY,
+        GROUP_BY_VIEW,
+        GROUP_CAD_FILES,
+        GROUP_DETAIL_GROUPS,
+        GROUP_DETAIL_ITEMS,
+        MODEL_SPACE_LABEL,
+        Manager2DRequest,
+        SHEET_FILTER_ALL,
+        SHEET_FILTER_MODEL_SPACE,
+        SHEET_FILTER_NOT_ON_SHEET,
+        SHEET_FILTER_ON_SHEET,
+        TOOL_NAME,
+        TreeNodeItem,
+        VIEW_MODE_GRID,
+        VIEW_MODE_TREE,
+    )
+except ImportError:
+    from lib.Manager2D.models import (
+        ALL_GROUPS,
+        DeleteResult,
+        Element2DItem,
+        GROUP_ANNOTATIONS,
+        GROUP_BY_CATEGORY,
+        GROUP_BY_VIEW,
+        GROUP_CAD_FILES,
+        GROUP_DETAIL_GROUPS,
+        GROUP_DETAIL_ITEMS,
+        MODEL_SPACE_LABEL,
+        Manager2DRequest,
+        SHEET_FILTER_ALL,
+        SHEET_FILTER_MODEL_SPACE,
+        SHEET_FILTER_NOT_ON_SHEET,
+        SHEET_FILTER_ON_SHEET,
+        TOOL_NAME,
+        TreeNodeItem,
+        VIEW_MODE_GRID,
+        VIEW_MODE_TREE,
+    )
 
 __all__ = [
     "ALL_GROUPS",
