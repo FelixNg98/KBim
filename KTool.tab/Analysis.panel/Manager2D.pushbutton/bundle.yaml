@@ -1,0 +1,13 @@
+title:
+  en_us: |-
+    2D Element
+    Manager
+
+tooltip:
+  en_us: >-
+    Scan, group, filter, zoom to, export (CSV), and delete 2D elements
+    across the Revit model (Detail Items, Detail Groups, CAD Links/Imports,
+    and Annotations including Text Notes, Dimensions, Generic Annotations,
+    Tags, and Filled Regions).
+
+author: KTool
