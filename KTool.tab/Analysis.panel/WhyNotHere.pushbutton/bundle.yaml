@@ -1,3 +1,3 @@
 title: "Why Not Here?"
-tooltip: "Select one element, choose a target view, and report likely reasons the element is not visible there."
+tooltip: "Pick one host or linked element, choose a target view, and diagnose why it is not visible there (with safe reversible fixes)."
 author: "Dimitris Koumantakis"
