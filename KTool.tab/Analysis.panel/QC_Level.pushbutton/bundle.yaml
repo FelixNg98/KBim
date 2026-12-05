@@ -12,4 +12,4 @@ tooltip:
     Detects elements with an incorrect reference level and creates a Multi-cateogry schedule to identify and correct them.
     Also creates a new 3D-View isolating these incorrect elements and levels for reference.
 
-author: Mateo Lopez
+author: KTool

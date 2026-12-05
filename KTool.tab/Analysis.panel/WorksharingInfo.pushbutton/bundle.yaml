@@ -1,0 +1,15 @@
+title:
+  en_us: |-
+    Worksharing
+    Info
+
+tooltip:
+  en_us: >-
+    Inspect essential Worksharing information in a native Revit TaskDialog.
+
+    - With element(s) selected: displays Creator, Last Changed By, Current Owner,
+      Checkout Status, Central Sync Status, Editing Requests, and Workset details.
+    - With no selection: displays Document Worksharing Overview (Model Mode,
+      Central & Local paths, Active Workset, and User Worksets summary).
+
+author: KTool
