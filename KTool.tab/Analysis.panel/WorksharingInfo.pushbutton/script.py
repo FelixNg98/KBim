@@ -1,20 +1,17 @@
 # -*- coding: utf-8 -*-
 __title__ = "Worksharing\nInfo"
-__doc__ = """Version = 1.0.0
+__doc__ = """Version = 1.1.0
 Date    = 05.12.2026
 Target Revit Versions = 2021-2026+
 pyRevit Version       = 4.8+ / 5.x
 ________________________________________________________________
 Description:
-Inspect essential Worksharing information in a native Revit TaskDialog:
-- When one or more elements are selected: shows Creator, Last Changed By,
-  Current Owner, Checkout Status, Central Sync Status, Editing Requests,
-  and Workset details (plus Document context in expandable details).
-- When nothing is selected: shows Document Worksharing Overview including
-  Model Mode (Local / Cloud / Detached / Central), Central & Local paths,
-  Active Workset, and User Worksets summary & full list.
-- Supports picking elements directly from the TaskDialog and copying the
-  full plain-text report to the clipboard.
+Display concise Element Ownership & History in a native Revit TaskDialog:
+- Creator
+- Last Changed By
+- Current Owner
+- Checkout Status
+- Edit Requests (when present)
 
 Read-only tool: does not modify the Revit model (no Transaction needed).
 ________________________________________________________________
@@ -49,21 +46,19 @@ except ImportError:
 
 try:
     from Service.worksharing_service import (
-        build_document_dialog_content,
         build_element_dialog_content,
         build_multi_element_dialog_content,
-        collect_document_worksharing_info,
-        collect_element_worksharing_info,
-        collect_selected_elements_worksharing_info,
+        build_not_workshared_dialog_content,
+        collect_element_ownership_info,
+        collect_selected_elements_ownership_info,
     )
 except ImportError:
     from lib.Service.worksharing_service import (
-        build_document_dialog_content,
         build_element_dialog_content,
         build_multi_element_dialog_content,
-        collect_document_worksharing_info,
-        collect_element_worksharing_info,
-        collect_selected_elements_worksharing_info,
+        build_not_workshared_dialog_content,
+        collect_element_ownership_info,
+        collect_selected_elements_ownership_info,
     )
 
 
@@ -71,47 +66,18 @@ TOOL_NAME = "Worksharing Info"
 
 doc = revit.doc
 uidoc = revit.uidoc
-app = __revit__.Application if "__revit__" in globals() else None
 output = script.get_output()
 logger = script.get_logger()
 
 
-def _copy_to_clipboard(text):
-    """Copy text to Windows clipboard across IronPython 2.7 and CPython 3."""
-    try:
-        if hasattr(forms, "clipboard_copy"):
-            forms.clipboard_copy(text)
-            return True
-    except Exception:
-        pass
-    try:
-        import clr
-        clr.AddReference("PresentationCore")
-        from System.Windows import Clipboard
-        Clipboard.SetText(text)
-        return True
-    except Exception:
-        pass
-    try:
-        import clr
-        clr.AddReference("System.Windows.Forms")
-        from System.Windows.Forms import Clipboard as WinClipboard
-        WinClipboard.SetText(text)
-        return True
-    except Exception:
-        return False
-
-
-def _show_task_dialog(dialog_content, is_workshared, mode):
-    """Display structured Worksharing Info in a native Revit TaskDialog."""
+def _show_task_dialog(dialog_content, allow_pick=True):
+    """Display Element Ownership & History in a native Revit TaskDialog."""
     td = UI.TaskDialog(dialog_content.title)
     td.TitleAutoPrefix = False
     td.MainInstruction = dialog_content.main_instruction
     td.MainContent = dialog_content.main_content
     if dialog_content.expanded_content:
         td.ExpandedContent = dialog_content.expanded_content
-    if dialog_content.footer_text:
-        td.FooterText = dialog_content.footer_text
 
     if dialog_content.icon_kind == u"Warning":
         td.MainIcon = UI.TaskDialogIcon.TaskDialogIconWarning
@@ -121,53 +87,13 @@ def _show_task_dialog(dialog_content, is_workshared, mode):
     td.CommonButtons = UI.TaskDialogCommonButtons.Close
     td.DefaultButton = UI.TaskDialogResult.Close
 
-    if is_workshared:
-        if mode == "document":
-            td.AddCommandLink(
-                UI.TaskDialogCommandLinkId.CommandLink1,
-                u"Pick an element to inspect",
-                u"Select any element in the active view to view its Creator, Owner, Workset, and Central sync status.",
-            )
-            td.AddCommandLink(
-                UI.TaskDialogCommandLinkId.CommandLink2,
-                u"Copy full report to clipboard",
-                u"Copy document worksharing summary and complete User Worksets list as plain text.",
-            )
-        else:
-            td.AddCommandLink(
-                UI.TaskDialogCommandLinkId.CommandLink1,
-                u"Pick another element to inspect",
-                u"Select a single element in the active view to view its Worksharing Info.",
-            )
-            td.AddCommandLink(
-                UI.TaskDialogCommandLinkId.CommandLink2,
-                u"View Document & All Worksets overview",
-                u"Inspect Central Model paths, model mode, and every User Workset in this project.",
-            )
-            td.AddCommandLink(
-                UI.TaskDialogCommandLinkId.CommandLink3,
-                u"Copy full report to clipboard",
-                u"Copy this Worksharing Info report as plain text.",
-            )
+    if allow_pick:
+        td.AddCommandLink(
+            UI.TaskDialogCommandLinkId.CommandLink1,
+            u"Pick another element",
+        )
 
     return td.Show()
-
-
-def _show_clipboard_feedback(copied):
-    """Show concise native TaskDialog confirmation after copying report."""
-    td = UI.TaskDialog(TOOL_NAME)
-    td.TitleAutoPrefix = False
-    if copied:
-        td.MainIcon = UI.TaskDialogIcon.TaskDialogIconInformation
-        td.MainInstruction = u"Worksharing report copied to clipboard."
-        td.MainContent = u"You can now paste the full plain-text report into chat, email, or issue trackers."
-    else:
-        td.MainIcon = UI.TaskDialogIcon.TaskDialogIconWarning
-        td.MainInstruction = u"Unable to access the Windows clipboard."
-        td.MainContent = u"The full report has been printed to the pyRevit output window instead."
-    td.CommonButtons = UI.TaskDialogCommonButtons.Close
-    td.DefaultButton = UI.TaskDialogResult.Close
-    td.Show()
 
 
 def _pick_single_element(active_uidoc, active_doc):
@@ -175,7 +101,7 @@ def _pick_single_element(active_uidoc, active_doc):
     try:
         ref = active_uidoc.Selection.PickObject(
             UI.Selection.ObjectType.Element,
-            u"Pick an element to inspect Worksharing Info (ESC to cancel)",
+            u"Pick an element to inspect Ownership & History (ESC to cancel)",
         )
     except OperationCanceledException:
         return None
@@ -195,62 +121,34 @@ def main():
             exitscript=True,
         )
 
-    doc_info = collect_document_worksharing_info(doc, app=app, db_module=DB)
-
-    if not doc_info.is_workshared:
-        content = build_document_dialog_content(doc_info)
-        _show_task_dialog(content, is_workshared=False, mode="document")
+    if not bool(getattr(doc, "IsWorkshared", False)):
+        _show_task_dialog(build_not_workshared_dialog_content(), allow_pick=False)
         return
 
-    selected_infos = collect_selected_elements_worksharing_info(doc, uidoc, db_module=DB)
-    if len(selected_infos) == 1:
-        mode = "element"
-    elif len(selected_infos) > 1:
-        mode = "multi"
-    else:
-        mode = "document"
+    selected_infos = collect_selected_elements_ownership_info(doc, uidoc, db_module=DB)
+    if not selected_infos:
+        picked = _pick_single_element(uidoc, doc)
+        if picked is None:
+            script.exit()
+        info = collect_element_ownership_info(doc, picked, db_module=DB)
+        if info is None:
+            script.exit()
+        selected_infos = [info]
 
     while True:
-        if mode == "element" and len(selected_infos) == 1:
-            content = build_element_dialog_content(doc_info, selected_infos[0])
-        elif mode == "multi" and len(selected_infos) > 1:
-            content = build_multi_element_dialog_content(doc_info, selected_infos)
+        if len(selected_infos) == 1:
+            content = build_element_dialog_content(selected_infos[0])
         else:
-            mode = "document"
-            content = build_document_dialog_content(doc_info)
+            content = build_multi_element_dialog_content(selected_infos)
 
-        result = _show_task_dialog(content, is_workshared=True, mode=mode)
-
+        result = _show_task_dialog(content, allow_pick=True)
         if result == UI.TaskDialogResult.CommandLink1:
-            picked_elem = _pick_single_element(uidoc, doc)
-            if picked_elem is None:
+            picked = _pick_single_element(uidoc, doc)
+            if picked is None:
                 script.exit()
-            doc_info = collect_document_worksharing_info(doc, app=app, db_module=DB)
-            picked_info = collect_element_worksharing_info(doc, picked_elem, db_module=DB)
-            if picked_info is not None:
-                selected_infos = [picked_info]
-                mode = "element"
-            continue
-
-        if mode == "document" and result == UI.TaskDialogResult.CommandLink2:
-            copied = _copy_to_clipboard(content.full_report_text)
-            if not copied:
-                output.print_md("### {0}".format(TOOL_NAME))
-                output.print_md("```text\n{0}\n```".format(content.full_report_text))
-            _show_clipboard_feedback(copied)
-            continue
-
-        if mode in ("element", "multi") and result == UI.TaskDialogResult.CommandLink2:
-            doc_info = collect_document_worksharing_info(doc, app=app, db_module=DB)
-            mode = "document"
-            continue
-
-        if mode in ("element", "multi") and result == UI.TaskDialogResult.CommandLink3:
-            copied = _copy_to_clipboard(content.full_report_text)
-            if not copied:
-                output.print_md("### {0}".format(TOOL_NAME))
-                output.print_md("```text\n{0}\n```".format(content.full_report_text))
-            _show_clipboard_feedback(copied)
+            info = collect_element_ownership_info(doc, picked, db_module=DB)
+            if info is not None:
+                selected_infos = [info]
             continue
 
         break
